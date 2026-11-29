@@ -1,0 +1,64 @@
+# Guest-only interactive defaults; host/private profiles are intentionally absent.
+[[ -o interactive ]] || return 0
+[[ ${_LABCTL_ZSH_READY:-0} != 1 ]] || return 0
+_LABCTL_ZSH_READY=1
+export ZSH=/opt/oh-my-zsh
+ZSH_THEME=''
+ZVM_INIT_MODE=sourcing
+export ZVM_VI_EDITOR=nvim
+zstyle ':omz:update' mode disabled
+export ZSH_COMPDUMP="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-$ZSH_VERSION"
+mkdir -p "${ZSH_COMPDUMP:h}"
+unset ZSH_DISABLE_COMPFIX
+plugins=(git zsh-autosuggestions zsh-syntax-highlighting zsh-vi-mode)
+[[ ! -r $ZSH/oh-my-zsh.sh ]] || source "$ZSH/oh-my-zsh.sh"
+[[ ! -r $ZSH/custom/plugins/zsh-syntax-highlighting/catppuccin/themes/catppuccin_mocha-zsh-syntax-highlighting.zsh ]] || source "$ZSH/custom/plugins/zsh-syntax-highlighting/catppuccin/themes/catppuccin_mocha-zsh-syntax-highlighting.zsh"
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#6c7086'
+HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history"
+mkdir -p "${HISTFILE:h}"
+[[ -e $HISTFILE ]] || : >"$HISTFILE"
+chmod 600 "$HISTFILE"
+HISTSIZE=10000
+SAVEHIST=20000
+setopt APPEND_HISTORY INC_APPEND_HISTORY EXTENDED_HISTORY HIST_IGNORE_DUPS HIST_IGNORE_SPACE
+unsetopt SHARE_HISTORY
+up-line-or-local-history() { zle set-local-history 1; zle up-line-or-history; zle set-local-history 0; }
+down-line-or-local-history() { zle set-local-history 1; zle down-line-or-history; zle set-local-history 0; }
+zle -N up-line-or-local-history
+zle -N down-line-or-local-history
+bindkey '^[[A' up-line-or-local-history
+bindkey '^[[B' down-line-or-local-history
+bindkey '^[[1;5A' up-line-or-search
+bindkey '^[[1;5B' down-line-or-search
+bindkey '^[[1;3A' up-line-or-beginning-search
+bindkey '^[[1;3B' down-line-or-beginning-search
+if [[ -z ${FZF_DEFAULT_OPTS:-} ]]; then
+  export FZF_DEFAULT_OPTS='--color=bg:#1e1e2e,fg:#cdd6f4,hl:#f38ba8,bg+:#313244,fg+:#cdd6f4,hl+:#f38ba8,info:#cba6f7,prompt:#cba6f7,pointer:#f5e0dc,marker:#a6e3a1,spinner:#f5e0dc,header:#f38ba8'
+fi
+for file in /usr/share/doc/fzf/examples/completion.zsh /usr/share/doc/fzf/examples/key-bindings.zsh; do
+  [[ ! -r $file ]] || source "$file"
+done
+if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init zsh)"; fi
+[[ ! -r $ZSH/custom/plugins/forgit/forgit.plugin.zsh ]] || source "$ZSH/custom/plugins/forgit/forgit.plugin.zsh"
+_carapace_cache="$HOME/.cache/carapace/zsh"
+_carapace_bin=$(command -v carapace 2>/dev/null)
+if [[ -n $_carapace_bin ]]; then
+  export CARAPACE_BRIDGES='zsh,bash,cobra,inshellisense'
+  if [[ ! -f $_carapace_cache || $_carapace_bin -nt $_carapace_cache ]]; then
+    mkdir -p "${_carapace_cache:h}"
+    carapace _carapace >"$_carapace_cache"
+  fi
+  _carapace_boot() { source "$_carapace_cache" && unfunction _carapace_boot; }
+  _carapace_complete_word() {
+    (( ${+functions[_carapace_boot]} )) && _carapace_boot
+    zle expand-or-complete
+  }
+  zle -N _carapace_complete_word
+  bindkey -M emacs '^I' _carapace_complete_word
+  bindkey -M viins '^I' _carapace_complete_word
+fi
+unset _carapace_bin
+export STARSHIP_CONFIG=/usr/local/share/labctl/zsh/starship.toml
+if command -v starship >/dev/null 2>&1; then eval "$(starship init zsh)"; fi
+export SHELL=/usr/bin/zsh
+typeset -U path

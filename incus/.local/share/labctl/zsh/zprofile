@@ -1,0 +1,4 @@
+# Preserve only the approved guest login hooks, not host/private profiles.
+for file in /etc/profile.d/01-locale-fix.sh /etc/profile.d/labctl-go.sh /etc/profile.d/labctl-memory-git.sh /etc/profile.d/labctl-memory-environment.sh; do
+  [[ ! -r $file ]] || source "$file"
+done
