@@ -191,9 +191,16 @@ wait_for_workers() {
 	return "$result"
 }
 
+validate_monitor_configuration() {
+	local guest_command
+	guest_command=$(private_env MONOREPO_MONITOR_COMMAND) || return 1
+	printf '%s' "$guest_command" | python3 "${spreader_dir}/validate-monitor.py"
+}
+
 bootstrap_sandbox() {
 	local instance_user db_pid platform_build_pid app_build_pid app_infra_pid platform_start_pid app_services_pid
 
+	validate_monitor_configuration || return 1
 	printf '%s\n' 'SANDBOX_BOOTSTRAP_STARTED'
 	printf '→ Creating sandbox %s…\n' "$ticket"
 	run_labctl create || return 1
@@ -208,6 +215,8 @@ bootstrap_sandbox() {
 	run_labctl credential sync || return 1
 	printf '→ Syncing private monorepo environment into sandbox %s…\n' "$ticket"
 	run_labctl monorepo-env sync || return 1
+	printf '→ Validating private Loggo template delivery for %s…\n' "$ticket"
+	run_labctl template sync || return 1
 	printf '→ Running shared sandbox preparation for %s…\n' "$ticket"
 	run_stage shared || return 1
 
@@ -452,6 +461,7 @@ fi
 
 # Make state available before the Build top pane starts tailing it. Tabs are
 # usable immediately while the detached worker records the stage outcomes.
+validate_monitor_configuration || exit 1
 prepare_state
 create_workspace
 start_bootstrap

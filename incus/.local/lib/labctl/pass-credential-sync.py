@@ -3,6 +3,7 @@
 import argparse
 import base64
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -19,6 +20,26 @@ def run(command, data=None, env=None):
     if result.returncode:
         raise ValueError('credential operation failed; values suppressed')
     return result.stdout
+
+
+def verify_template_delivery(incus, args, data):
+    code = 'import pwd,sys;print(pwd.getpwnam(sys.argv[1]).pw_uid)'
+    uid = run([*incus, 'exec', args.instance, '--', '/usr/bin/python3', '-I', '-c', code, args.user]).decode().strip()
+    if not uid.isdigit() or int(uid) == 0:
+        raise ValueError('invalid template consumer UID')
+    probe = ('import os,json,hashlib;from pathlib import Path;'
+             'p=os.environ.get("LABCTL_LOGGO_TEMPLATE_FILE","");'
+             'assert p.startswith("/proc/self/fd/");'
+             'd=Path(p).read_bytes();assert d.strip();'
+             'print(json.dumps({"bytes":len(d),"sha256":hashlib.sha256(d).hexdigest()}))')
+    response = run([*incus, 'exec', args.instance, '--user', uid, '--',
+                    '/usr/local/bin/labctl-with-inputs', '/usr/bin/python3', '-I', '-c', probe])
+    try:
+        value = json.loads(response)
+    except (ValueError, UnicodeError) as error:
+        raise ValueError('invalid template delivery verification') from error
+    if value != {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}:
+        raise ValueError('template memory readback mismatch')
 
 
 def remove_legacy(incus, instance, name):
@@ -106,10 +127,14 @@ def deliver(args):
             raise ValueError('memory input source required')
         if len(data) > 1024 * 1024:
             raise ValueError('memory input too large')
+        if args.format == 'loggo-template' and not data.strip():
+            raise ValueError('empty Loggo template')
         run([*incus, 'exec', args.instance, '--', 'sh', '-c', install], broker)
         payload = json.dumps({'kind': 'blob', 'format': args.format, 'data': base64.b64encode(data).decode()}).encode()
         run([*remote, 'inject', '--user', args.user, '--name', args.name], payload)
         run([*remote, 'configure-blob', '--user', args.user, '--name', args.name, '--format', args.format])
+        if args.format == 'loggo-template':
+            verify_template_delivery(incus, args, data)
         remove_legacy(incus, args.instance, args.name)
         print('Private input synchronized to sandbox memory; no values displayed')
         return

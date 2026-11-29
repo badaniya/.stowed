@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import json
@@ -5,6 +6,7 @@ import secrets
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 FILE=Path(__file__).resolve().parents[2]/'incus/.local/lib/labctl/pass-credential-sync.py'
@@ -15,6 +17,32 @@ SPEC.loader.exec_module(MODULE)
 
 
 class DeliveryTests(unittest.TestCase):
+    def test_template_readback_checks_uid_and_digest_without_contents(self):
+        value = b'synthetic-private-template'
+        calls = []
+        args = SimpleNamespace(instance='fixture', user='fixture-user')
+        def run(command, data=None, env=None):
+            calls.append(command)
+            if 'pwd.getpwnam' in ' '.join(command):
+                return b'1001\n'
+            return json.dumps({'bytes': len(value), 'sha256': hashlib.sha256(value).hexdigest()}).encode()
+        with patch.object(MODULE, 'run', side_effect=run):
+            MODULE.verify_template_delivery(['incus'], args, value)
+        self.assertTrue(any('--user' in command and '1001' in command for command in calls))
+        self.assertNotIn(value.decode(), str(calls))
+        with patch.object(MODULE, 'run', side_effect=[b'1001\n', b'{"bytes":0,"sha256":"wrong"}']), self.assertRaises(ValueError):
+            MODULE.verify_template_delivery(['incus'], args, value)
+
+    def test_empty_template_fails_before_guest_installation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'template'
+            source.write_text('  \n')
+            source.chmod(0o600)
+            args = SimpleNamespace(mode='blob', instance='fixture', project='agent-sandbox', name='loggo-template', user='fixture-user', format='loggo-template', pass_reference=None, source=str(source))
+            with patch.object(MODULE, 'run') as runner, self.assertRaises(ValueError):
+                MODULE.deliver(args)
+            runner.assert_not_called()
+
     def test_token_only_transferred_through_stdin(self):
         with tempfile.TemporaryDirectory() as temporary:
             home=Path(temporary)
