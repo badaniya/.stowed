@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the Pi runtime bootstrap without touching the real install or network.
 set -euo pipefail
+umask 077
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 BOOTSTRAP="$REPO_ROOT/scripts/pi-bootstrap.sh"
@@ -36,9 +37,13 @@ assert_eq() {
 cat >"$TEST_ROOT/fake-installer.sh" <<'EOF'
 #!/bin/sh
 printf 'run\n' >>"$INSTALLER_LOG"
+if [ "${FAKE_EXPECT_MARKER:-0}" = 1 ]; then
+  [ -f "$PI_MANAGED_INSTALL_ROOT/managed-install.json" ] || exit 37
+fi
 release="$PI_MANAGED_INSTALL_ROOT/releases/$FAKE_VERSION"
 mkdir -p "$release/node_modules/.bin" "$(dirname "$PI_LAUNCHER")"
 printf '%s\n' "$FAKE_VERSION" >"$PI_MANAGED_INSTALL_ROOT/current-version"
+printf '{"kind":"pi-managed-install","schemaVersion":1,"layout":"releases-v1","entrypoint":{"type":"script","path":"%s"}}\n' "$PI_LAUNCHER" >"$PI_MANAGED_INSTALL_ROOT/managed-install.json"
 cat >"$release/node_modules/.bin/pi" <<NESTED
 #!/bin/sh
 printf '%s\n' "$FAKE_VERSION"
@@ -90,5 +95,37 @@ fi
 
 printf '%s\n' "$FAKE_VERSION" >"$PI_MANAGED_INSTALL_ROOT/current-version"
 bash "$BOOTSTRAP" --check >/dev/null || fail '--check failed on a healthy runtime'
+
+# Stowed declared launcher, with generated install metadata missing.
+rm -rf "$PI_MANAGED_INSTALL_ROOT"
+git -C "$REPO_ROOT" show HEAD:pi/.pi/agent/bin/pi >"$PI_LAUNCHER"
+chmod +x "$PI_LAUNCHER"
+export FAKE_EXPECT_MARKER=1
+umask 002  # The bootstrap must not inherit group-writable install permissions.
+chmod 0755 "$PI_LAUNCHER"
+if bash "$BOOTSTRAP" --check >/dev/null 2>&1; then fail 'orphan launcher check must fail'; fi
+bash "$BOOTSTRAP" --dry-run >/dev/null
+[ ! -e "$PI_MANAGED_INSTALL_ROOT/managed-install.json" ] || fail 'read-only checks created a marker'
+bash "$BOOTSTRAP" >/dev/null
+[ -f "$PI_MANAGED_INSTALL_ROOT/managed-install.json" ] || fail 'declared launcher ownership was not recovered'
+assert_eq "$("$PI_LAUNCHER" --version)" "$FAKE_VERSION" 'orphan declared launcher repaired'
+assert_eq "$(stat -c '%a' "$PI_MANAGED_INSTALL_ROOT")" 700 'new managed root must be private'
+umask 077
+
+# Never claim an independently modified executable as a managed launcher.
+rm -rf "$PI_MANAGED_INSTALL_ROOT"
+git -C "$REPO_ROOT" show HEAD:pi/.pi/agent/bin/pi >"$PI_LAUNCHER"
+printf '\n# independently modified\n' >>"$PI_LAUNCHER"
+if bash "$BOOTSTRAP" >/dev/null 2>&1; then fail 'unknown launcher was adopted'; fi
+[ ! -e "$PI_MANAGED_INSTALL_ROOT/managed-install.json" ] || fail 'unknown executable received a marker'
+
+# Existing marker symlinks must not redirect installer writes.
+rm -rf "$PI_MANAGED_INSTALL_ROOT"
+mkdir -p "$PI_MANAGED_INSTALL_ROOT"
+git -C "$REPO_ROOT" show HEAD:pi/.pi/agent/bin/pi >"$PI_LAUNCHER"
+printf 'preserve borrowed file\n' >"$TEST_ROOT/borrowed-marker"
+ln -s "$TEST_ROOT/borrowed-marker" "$PI_MANAGED_INSTALL_ROOT/managed-install.json"
+if bash "$BOOTSTRAP" >/dev/null 2>&1; then fail 'symlink marker accepted'; fi
+assert_eq "$(<"$TEST_ROOT/borrowed-marker")" 'preserve borrowed file' 'borrowed marker overwritten'
 
 printf 'pi-bootstrap tests passed\n'
