@@ -214,12 +214,30 @@ labctl_status() {
 }
 
 labctl_destroy() {
-	local ticket=$1
+	local ticket=$1 record instances
 	ticket=$(labctl_normalize_ticket "$ticket") || return 1
 	[[ ${LABCTL_LIFECYCLE_YES:-false} == true ]] || {
 		labctl_die 'destroy requires --yes'
 		return 1
 	}
+	labctl_state_init || return 1
+	record=$(labctl_state_lookup "$ticket") || return 1
+	if [[ $record == null ]]; then
+		# A failed create may have made worktrees but never registered a sandbox.
+		# Prove absence; do not treat an Incus outage as an absent instance.
+		instances=$(incus --project "$LABCTL_INCUS_PROJECT" list --format json) || {
+			labctl_die 'cannot verify sandbox absence; refusing cleanup'
+			return 1
+		}
+		jq -e 'type == "array" and all(.[]; type == "object" and (.name | type == "string"))' >/dev/null <<<"$instances" || return 1
+		if jq -e --arg ticket "$ticket" 'any(.[]; .name == $ticket)' >/dev/null <<<"$instances"; then
+			labctl_die 'unregistered sandbox instance exists; refusing destruction'
+			return 1
+		fi
+		printf 'No registered sandbox or instance for %s; sandbox cleanup is already complete.\n' "$ticket"
+		return 0
+	fi
+	jq -e 'type == "object"' >/dev/null <<<"$record" || return 1
 	printf 'target: destroy instance=%s ticket=%s\n' "$ticket" "$ticket"
 	if labctl_incus_instance_exists "$ticket"; then
 		labctl_incus_stop "$ticket" "$(labctl_ticket_root "$ticket")"

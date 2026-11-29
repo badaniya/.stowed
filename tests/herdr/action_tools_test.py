@@ -1,4 +1,6 @@
+import hashlib
 import importlib.util
+import json
 import os
 import tempfile
 import threading
@@ -22,6 +24,38 @@ class ActionToolTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name)
         self.engine = self.module.ActionTooling(home=self.home, env={'PATH': '/usr/bin', 'GH_TOKEN': 'fixture-token'}, root=ROOT)
+
+    def test_regular_sandbox_requires_claude_and_declared_installer(self):
+        required = self.engine.requirements('sandbox-create')
+        self.assertTrue({'claude', 'node', 'npm', 'jira-work'} <= required)
+        key = self.engine.manifest['mise']['claude']
+        self.assertEqual(key, 'npm:@anthropic-ai/claude-code')
+        self.assertRegex(str(self.engine.mise_versions()[key]), r'^\d+\.\d+\.\d+$')
+
+    def test_native_claude_does_not_require_node_installation(self):
+        with mock.patch.object(self.engine.tooling, 'executable', side_effect=lambda name: '/fixture/claude' if name == 'claude' else None), mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'Claude fixture')):
+            required = self.engine.requirements('sandbox-create')
+        self.assertIn('claude', required)
+        self.assertNotIn('node', required)
+        self.assertNotIn('npm', required)
+
+    def test_claude_native_hook_is_hash_checked_before_execution(self):
+        install = self.home / 'install'
+        package = install / 'node_modules/@anthropic-ai/claude-code'
+        package.mkdir(parents=True)
+        version = self.engine.manifest['npm_hooks']['claude']['version']
+        (package / 'package.json').write_text(json.dumps({'name': '@anthropic-ai/claude-code', 'version': version}))
+        script = package / 'install.cjs'
+        script.write_text('synthetic hook')
+        with mock.patch.object(self.engine.tooling, 'probe', return_value=(True, str(install))), mock.patch.object(self.engine, 'execute') as execute:
+            with self.assertRaises(RuntimeError):
+                self.engine.finish_claude_install('/fixture/mise', 'npm:@anthropic-ai/claude-code', version)
+            execute.assert_not_called()
+        self.engine.manifest['npm_hooks']['claude']['sha256'] = hashlib.sha256(script.read_bytes()).hexdigest()
+        with mock.patch.object(self.engine.tooling, 'probe', return_value=(True, str(install))), mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/node'), mock.patch.object(self.engine, 'execute') as execute:
+            self.engine.finish_claude_install('/fixture/mise', 'npm:@anthropic-ai/claude-code', version)
+            self.assertEqual(execute.call_args.args[0], ['/fixture/node', str(script)])
+            self.assertEqual(execute.call_args.kwargs['cwd'], package)
 
     def test_non_agent_check_does_not_probe_review_tools(self):
         with mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'fixture')) as probe:

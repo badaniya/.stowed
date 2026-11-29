@@ -43,7 +43,21 @@ Native per-file overlays remain preferred for Herdr actions and layouts. For app
 ## Review workspace host tools
 
 `scripts/review-tools.json` declares the host dependencies for review workspaces.
-Tuicr is pinned to 0.30.0 (matching mise) and the gh-dash extension to 4.26.0.
+Ordinary monorepo creation uses the separate `sandbox-create` scope, including
+Claude and scoped Jira. The quick action sets up missing declared user-level
+tools; direct launches check the same scope before Jira calls or workspace
+creation. Repair with `python3 ~/.stowed/scripts/action-tools.py --scope sandbox-create --setup`.
+An existing runnable native Claude does not require Node; its npm installer does.
+The pinned npm setup hook is hash-verified before finishing native-binary setup
+on backends that skip package hooks. Installation never supplies Claude login,
+automatically accepts first-run onboarding, or changes permission mode.
+Tuicr is pinned to 0.30.0 (matching mise) and the gh-dash extension to 4.26.3.
+Review dashboards derive their effective config from the shared
+`gh-dash/.config/gh-dash/config.yml`, replacing only the branch PR section.
+That file uses JSON syntax (valid YAML) so the existing jq dependency can preserve
+Mocha colors, defaults and keybindings without a second parser. Generated review
+configs are atomically written with mode 0600; independent host configs are not
+overwritten. Reopen an existing dashboard to load an upgraded binary/config.
 Pi reuses its managed `install/current-version` and launcher: its existing
 installer selects the initial release and locks dependencies; this is not a
 second repository-wide Pi version pin. Bootstrap enables this toolset automatically

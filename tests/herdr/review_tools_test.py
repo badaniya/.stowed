@@ -25,8 +25,9 @@ class ReviewToolsTest(unittest.TestCase):
         for name in ['npm', 'git', 'jq', 'rg', 'nvim', 'incus', 'pass', 'gpg', 'labctl', 'gh-work', 'pass-unlocked']:
             self.tool(name, 'fixture 1.0.0')
         self.tool('tuicr', 'tuicr 0.30.0')
-        self.tool('gh', 'gh dash\tdlvhdr/gh-dash\tv4.26.0')
-        self.tool('gh-dash', 'gh-dash version 4.26.0')
+        self.dash_pin = json.loads((ROOT / 'scripts/review-tools.json').read_text())['gh-dash']['version']
+        self.tool('gh', 'gh dash\tdlvhdr/gh-dash\tv' + self.dash_pin)
+        self.tool('gh-dash', 'gh-dash version ' + self.dash_pin)
         pi = self.home / '.pi/agent/bin/pi'
         pi.parent.mkdir(parents=True)
         pi.write_text('#!/bin/sh\necho 1.6.1\n')
@@ -103,7 +104,7 @@ class ReviewToolsTest(unittest.TestCase):
     def test_extension_registration_and_version_both_required(self):
         self.tool('gh', 'no extensions')
         self.assertIn('gh-dash', self.bad())
-        self.tool('gh', 'gh dash\tdlvhdr/gh-dash\tv4.26.0')
+        self.tool('gh', 'gh dash\tdlvhdr/gh-dash\tv' + self.dash_pin)
         self.tool('gh-dash', 'gh-dash version 4.25.0')
         self.assertIn('gh-dash', self.bad())
 
@@ -144,7 +145,7 @@ class ReviewToolsTest(unittest.TestCase):
         with patch.object(self.checker, 'check', side_effect=[[{'tool': 'gh-dash', 'ok': False}], []]), patch.object(self.checker, 'execute') as execute:
             self.checker.install()
         self.assertTrue(any('remove' in call.args[0] for call in execute.call_args_list))
-        self.assertTrue(any('v4.26.0' in call.args[0] for call in execute.call_args_list))
+        self.assertTrue(any('v' + self.dash_pin in call.args[0] for call in execute.call_args_list))
         backups = list((self.home / '.local/state/dotfiles/review-tools').glob('gh-dash-*/gh-dash'))
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].read_text(), 'old fixture binary')

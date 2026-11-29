@@ -2,7 +2,7 @@
   "schema": 1,
   "pi": "managed-current-version",
   "tuicr": {"version": "0.30.0", "mise": "cargo:tuicr", "theme": "catppuccin-mocha", "stow_package": "tuicr"},
-  "gh-dash": {"version": "4.26.0", "repository": "dlvhdr/gh-dash"},
+  "gh-dash": {"version": "4.26.3", "repository": "dlvhdr/gh-dash"},
   "node_minimum": "22.19.0",
   "prerequisites": {
     "stow": ["--version"],

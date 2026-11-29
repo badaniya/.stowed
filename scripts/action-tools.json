@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "scopes": {
-    "review": {"tools": ["herdr", "herdr-spreader", "review-tools"], "state": ["git-filter"], "readonly": false},
-    "sandbox-create": {"tools": ["herdr", "herdr-spreader", "git", "jq", "rg", "incus", "labctl", "gh", "gh-work", "pass", "gpg"], "state": [], "readonly": false},
+    "review": {"tools": ["herdr", "herdr-spreader", "review-tools", "jira", "jira-work"], "state": ["git-filter"], "readonly": false},
+    "sandbox-create": {"tools": ["herdr", "herdr-spreader", "claude", "git", "jq", "rg", "incus", "labctl", "gh", "gh-work", "jira", "jira-work", "pass", "gpg"], "state": [], "readonly": false},
     "sandbox-delete": {"tools": ["herdr", "incus", "labctl", "jq", "git", "rg"], "state": [], "readonly": false},
     "sandbox-attach": {"tools": ["incus", "labctl", "jq"], "state": [], "readonly": false},
     "sandbox-menu": {"tools": ["herdr", "incus", "labctl", "jq"], "state": [], "readonly": true},
@@ -38,11 +38,18 @@
   ],
   "mise": {
     "node": "node",
+    "claude": "npm:@anthropic-ai/claude-code",
     "gh": "aqua:cli/cli",
     "jq": "aqua:jqlang/jq",
     "rg": "aqua:BurntSushi/ripgrep",
     "k9s": "aqua:derailed/k9s",
     "lazydocker": "aqua:jesseduffield/lazydocker"
+  },
+  "npm_hooks": {
+    "claude": {
+      "version": "2.1.332",
+      "sha256": "49e8406d5d752708458b0a5c39991784102bf9aeb6488782f2b0dffe07f944eb"
+    }
   },
   "cargo": {
     "tuxedo": {

@@ -3,5 +3,5 @@ type = "form"
 command = "bash ~/.config/herdr-spreader/action-bootstrap.sh --scope sandbox-create -- python3 ~/.config/herdr-spreader/herdr-action-errors.py run --name 'Agent Sandbox Workspace: Create MONOREPO-WORKTREE' -- bash ~/.config/herdr-spreader/monorepo-worktree-sandbox-notify.sh '{{.Value}}'"
 
 [form]
-prompt = "Ticket and monorepo branch (worktree branch <owner>/<ticket> from origin/<branch>, tracking origin/main; boots its Incus sandbox)"
-placeholder = "ABC-123 1.2.0"
+prompt = "Ticket + exact remote base branch (keep release/ or feature/ prefixes). Creates or resumes <owner>/<ticket> and checks host dependencies before sandbox setup."
+placeholder = "ABC-123 release/1.2.0"

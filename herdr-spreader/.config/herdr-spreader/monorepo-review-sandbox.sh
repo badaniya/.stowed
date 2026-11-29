@@ -37,21 +37,41 @@ PY
   GH_TOKEN=$token GH_HOST=github.com exec tuicr "$@"
 }
 
+# JSON is valid YAML: reuse the shared Stow config without a second YAML parser.
+review_dash_config() {
+  local branch=$1 destination=$2 root base temporary
+  [[ ! -L $destination ]] || { review_error 'refusing a symlink dashboard config'; return 1; }
+  root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd -P) || return 1
+  base="$root/gh-dash/.config/gh-dash/config.yml"
+  temporary=$(mktemp "${destination}.XXXXXX") || return 1
+  if ! jq -e --arg branch "$branch" '
+    if type != "object" or (.theme.colors.text.primary | type) != "string"
+       or (.theme.colors.background.selected | type) != "string" then
+      error("shared dashboard theme is missing or invalid")
+    else .prSections = [{title: $branch, filters: ("is:pr head:" + $branch)}] end
+  ' "$base" >"$temporary"; then
+    rm -f -- "$temporary"
+    review_error 'could not generate the themed dashboard config'
+    return 1
+  fi
+  mv -f -- "$temporary" "$destination"
+}
+
 review_create_tabs() {
   local workspace=$1 agent_tab=$2 agent_pane=$3 project=$4 state=$5 key=$6 jira=$7
   local tab_json pane split_json split_pane command dash_config
   local work_gh="$HOME/.local/bin/gh-work" review_script="$HOME/.config/herdr-spreader/monorepo-review-sandbox.sh"
+  dash_config="$state/${key}.gh-dash.yml"
+  review_dash_config "$REVIEW_BRANCH" "$dash_config" || return 1
   herdr tab rename "$agent_tab" '1 - Agent'
   # Explicit review-launch consent; do not persist or broaden project trust.
   printf -v command 'cd %q && pi --approve' "$project"
   herdr pane run "$agent_pane" "$command"
 
-  dash_config="$state/${key}.gh-dash.yml"
-  jq -n --arg branch "$REVIEW_BRANCH" '{prSections: [{title: $branch, filters: ("is:pr head:" + $branch)}]}' >"$dash_config"
   if [[ ${REVIEW_JIRA_AVAILABLE:-false} == true ]]; then
     tab_json=$(herdr tab create --workspace "$workspace" --cwd "$project" --label '2 - JIRA/PR' --no-focus)
     pane=$(jq -er '.result.root_pane.pane_id' <<<"$tab_json")
-    printf -v command 'jira issue view %q' "$jira"
+    printf -v command '%q issue view %q' "$HOME/.local/bin/jira-work" "$jira"
     herdr pane run "$pane" "$command"
   else
     tab_json=$(herdr tab create --workspace "$workspace" --cwd "$project" --label '2 - PR' --no-focus)
@@ -112,7 +132,7 @@ review_main() {
   REVIEW_JIRA_TITLE=''
   if [[ -n $jira ]]; then
     key="REVIEW-$jira"
-    if jira_json=$(jira issue view "$jira" --raw 2>/dev/null) && jq -e 'type == "object" and (.fields | type == "object")' >/dev/null 2>&1 <<<"$jira_json"; then
+    if jira_json=$("$HOME/.local/bin/jira-work" issue view "$jira" --raw 2>/dev/null) && jq -e 'type == "object" and (.fields | type == "object")' >/dev/null 2>&1 <<<"$jira_json"; then
       REVIEW_JIRA_AVAILABLE=true
       jira_title=$(jq -r '.fields.summary // empty' <<<"$jira_json" 2>/dev/null || true)
       REVIEW_JIRA_TITLE=${jira_title//$'\n'/ }

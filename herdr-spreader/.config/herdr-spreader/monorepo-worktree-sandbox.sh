@@ -47,7 +47,11 @@ fi
 # Ordinary workspaces still prove Jira availability before creating any state;
 # review launches already treated Jira as optional enrichment in the review action.
 if [[ $bootstrap_worker != true && $review_mode != true ]]; then
-	jira issue view "$jira_ticket" --raw >/dev/null || {
+	python3 "$HOME/.stowed/scripts/action-tools.py" --scope sandbox-create --check || {
+		printf 'Sandbox tools incomplete: run python3 ~/.stowed/scripts/action-tools.py --scope sandbox-create --setup\n' >&2
+		exit 1
+	}
+	"$HOME/.local/bin/jira-work" issue view "$jira_ticket" --raw >/dev/null || {
 		printf 'Error: Jira ticket is unavailable: %s\n' "$jira_ticket" >&2
 		exit 1
 	}
@@ -345,7 +349,7 @@ workspace_label() {
 		title=${REVIEW_JIRA_TITLE:-}
 		[[ -n $title ]] || title=${REVIEW_BRANCH}
 	else
-		title=$(jira issue view "$jira_ticket" --raw 2>/dev/null | jq -r '.fields.summary // empty' 2>/dev/null || true)
+		title=$("$HOME/.local/bin/jira-work" issue view "$jira_ticket" --raw 2>/dev/null | jq -r '.fields.summary // empty' 2>/dev/null || true)
 		[[ -n $title ]] || title='Workspace'
 	fi
 	title=${title//$'\n'/ }

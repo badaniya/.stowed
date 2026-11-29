@@ -3,5 +3,5 @@ type = "form"
 command = "bash ~/.config/herdr-spreader/action-bootstrap.sh --scope review -- python3 ~/.config/herdr-spreader/herdr-action-errors.py run --name 'Agent Sandbox Workspace: Create MONOREPO-REVIEW' -- bash ~/.config/herdr-spreader/monorepo-review-sandbox-notify.sh '{{.Value}}'"
 
 [form]
-prompt = "PR branch of a monorepo review (Jira optional)"
-placeholder = "branch"
+prompt = "Open PR branch ONLY (Jira optional). For ticket + base branch use Create MONOREPO-WORKTREE instead."
+placeholder = "feature/ABC-123"

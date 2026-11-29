@@ -85,6 +85,32 @@ class MonoContextTests(unittest.TestCase):
         self.assertEqual((skills / 'shared/references/ps.md').read_text(), 'PS reference')
         self.assertEqual((project / '.claude/skills').resolve(), skills.resolve())
 
+    def test_existing_ticket_branch_is_resumed_without_resetting_commits(self):
+        seed = self.root / 'seed'
+        branch = 'tester/ABC-990001'
+        self.run_command('git', '-C', seed, 'checkout', '-qb', branch)
+        self.put(seed / 'preserved.txt', 'ticket work')
+        self.run_command('git', '-C', seed, 'add', '.')
+        self.run_command('git', '-C', seed, 'commit', '-qm', 'ticket work')
+        bare = self.workspace / 'master/mono-repo'
+        self.run_command('git', '-C', seed, 'push', str(bare), branch)
+        before = self.run_command('git', '-C', bare, 'rev-parse', branch).stdout.strip()
+        self.launch()
+        project = self.workspace / 'ABC-990001'
+        self.assertEqual(self.run_command('git', '-C', project, 'rev-parse', 'HEAD').stdout.strip(), before)
+        self.assertEqual((project / 'preserved.txt').read_text(), 'ticket work')
+
+    def test_existing_branch_in_another_worktree_is_not_forced(self):
+        bare = self.workspace / 'master/mono-repo'
+        branch = 'tester/ABC-990001'
+        other = self.root / 'other-worktree'
+        self.run_command('git', '-C', bare, 'worktree', 'add', '-b', branch, other, 'main')
+        self.put(other / 'uncommitted.txt', 'preserved')
+        result = self.launch(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((other / 'uncommitted.txt').read_text(), 'preserved')
+        self.assertTrue((other / '.git').exists())
+
     def test_regular_merges_claude_only_ps_skills_without_app_symlink_shadowing(self):
         self.launch()
         project = self.workspace / 'ABC-990001'

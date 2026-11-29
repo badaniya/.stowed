@@ -1,5 +1,7 @@
 [tools]
 node = "24"
+# Initial user-level Claude install for scoped actions; existing runnable installs are preserved.
+"npm:@anthropic-ai/claude-code" = "2.1.332"
 # mermaid-cli renders diagrams through puppeteer; we reuse the host Chrome below
 # instead of letting puppeteer download its own copy (~180 MB).
 # chromium-bidi is Google's Chrome-versioned CDP lib; this release ships without

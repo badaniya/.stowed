@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -93,6 +94,11 @@ class ActionTooling:
             tools.update(['pi', 'tuicr', 'gh-dash'])
         if 'pi' in tools:
             tools.update(['node', 'npm', 'bash', 'curl', 'git'])
+        if 'claude' in tools:
+            binary = self.tooling.executable('claude')
+            runnable = bool(binary) and self.tooling.probe([binary, '--version'])[0]
+            if not runnable:
+                tools.update(['node', 'npm'])
         if 'git-filter' in self.scope(scope)['state']:
             tools.update(['git', 'jq'])
         return tools
@@ -172,6 +178,32 @@ class ActionTooling:
         self.execute([cargo, 'install', '--git', entry['repository'], '--rev', entry['revision'],
                       '--locked', '--root', str(self.home / '.local')], env=env, cwd=cache)
 
+    def finish_claude_install(self, mise, key, version):
+        # Some npm backends intentionally skip hooks, leaving the native-binary stub.
+        hook = self.manifest['npm_hooks']['claude']
+        if key != 'npm:@anthropic-ai/claude-code' or str(version) != hook['version']:
+            raise RuntimeError('Claude native hook requires its declared version')
+        ok, location = self.tooling.probe([mise, 'where', key + '@' + str(version)])
+        if not ok:
+            raise RuntimeError('Declared Claude package directory unavailable')
+        package = Path(location.strip()) / 'node_modules/@anthropic-ai/claude-code'
+        script = package / 'install.cjs'
+        try:
+            metadata = json.loads((package / 'package.json').read_text())
+            script_hash = hashlib.sha256(script.read_bytes()).hexdigest()
+        except (OSError, ValueError) as error:
+            raise RuntimeError('Claude native installer files missing or invalid') from error
+        if (not isinstance(metadata, dict) or metadata.get('name') != '@anthropic-ai/claude-code'
+                or metadata.get('version') != str(version)
+                or script_hash != hook['sha256']):
+            raise RuntimeError('Claude native installer identity/hash mismatch')
+        node = self.tooling.executable('node')
+        if not node:
+            raise RuntimeError('Node required to finish the declared Claude install')
+        env = dict(self.tooling.env)
+        env.pop('NODE_OPTIONS', None)
+        self.execute([node, str(script)], env=env, cwd=package)
+
     def install_missing(self, scope, rows):
         missing = {row['tool'] for row in rows if not row['ok']}
         states = set(self.scope(scope)['state'])
@@ -228,6 +260,8 @@ class ActionTooling:
             for name, key in sorted(mise_tools.items()):
                 print('Setting up declared tool: ' + name, flush=True)
                 self.tooling.execute([mise, 'install', key + '@' + str(versions[key])])
+                if name == 'claude':
+                    self.finish_claude_install(mise, key, versions[key])
             self.tooling.execute([mise, 'reshim'])
         if 'tuxedo' in missing:
             self.install_tuxedo()

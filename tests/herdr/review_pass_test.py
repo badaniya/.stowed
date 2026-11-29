@@ -101,6 +101,44 @@ printf '%s\\n' '{"result":{"root_pane":{"pane_id":"fixture-pane"},"pane":{"pane_
         self.assertNotIn('--approve', SCRIPT.with_name('monorepo-worktree-sandbox.sh').read_text())
         self.assertNotIn('defaultProjectTrust', SCRIPT.read_text())
 
+    def test_review_dash_preserves_shared_theme_and_literal_branch(self):
+        destination = self.home / 'review.json'
+        branch = "fixture/branch'$(touch injected)"
+        r = subprocess.run(['bash', '-c', 'source "$1"; review_dash_config "$2" "$3"', '_', str(SCRIPT), branch, str(destination)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        base = json.loads((SCRIPT.parents[3] / 'gh-dash/.config/gh-dash/config.yml').read_text())
+        result = json.loads(destination.read_text())
+        self.assertEqual(result['theme'], base['theme'])
+        self.assertEqual(result['defaults'], base['defaults'])
+        self.assertEqual(result['keybindings'], base['keybindings'])
+        self.assertEqual(result['prSections'], [{'title': branch, 'filters': 'is:pr head:' + branch}])
+        self.assertEqual(destination.stat().st_mode & 0o777, 0o600)
+        self.assertFalse((self.home / 'injected').exists())
+
+    def test_review_dash_invalid_base_preserves_existing_output(self):
+        root = self.home / 'checkout'
+        script = root / 'herdr-spreader/.config/herdr-spreader/review.sh'
+        script.parent.mkdir(parents=True)
+        script.write_text(SCRIPT.read_text())
+        base = root / 'gh-dash/.config/gh-dash/config.yml'
+        base.parent.mkdir(parents=True)
+        base.write_text('{}')
+        destination = self.home / 'review.json'
+        destination.write_text('preserved')
+        r = subprocess.run(['bash', '-c', 'source "$1"; review_dash_config fixture "$2"', '_', str(script), str(destination)], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(destination.read_text(), 'preserved')
+        self.assertEqual(list(self.home.glob('review.json.*')), [])
+
+    def test_review_dash_refuses_output_symlink(self):
+        original = self.home / 'independent'
+        original.write_text('preserved')
+        destination = self.home / 'review.json'
+        destination.symlink_to(original)
+        r = subprocess.run(['bash', '-c', 'source "$1"; review_dash_config fixture "$2"', '_', str(SCRIPT), str(destination)], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(original.read_text(), 'preserved')
+
     def test_git_setup_has_no_native_token_or_secret_header(self):
         source = SCRIPT.with_name("monorepo-worktree-sandbox-base.sh").read_text()
         self.assertNotIn("gh auth token", source)

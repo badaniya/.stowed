@@ -211,9 +211,16 @@ else
 			git -C "$BARE_REPO" worktree add --track -b "$BASE_BRANCH" "$MONO_DIR" "refs/remotes/origin/${BASE_BRANCH}"
 		fi
 	else
-		echo "→ Creating worktree '${NEW_BRANCH}' (from 'origin/${BASE_BRANCH}', tracking origin/main) at ${MONO_DIR}…"
-		git -C "$BARE_REPO" worktree add --no-track -b "$NEW_BRANCH" "$MONO_DIR" "refs/remotes/origin/${BASE_BRANCH}"
-		git -C "$MONO_DIR" branch --set-upstream-to=origin/main "$NEW_BRANCH"
+		if git -C "$BARE_REPO" show-ref --verify --quiet "refs/heads/${NEW_BRANCH}"; then
+			# Resume an existing ticket branch; Git refuses if another worktree owns it.
+			# Never reset commits or change an existing upstream to match a retry.
+			echo "→ Resuming existing branch '${NEW_BRANCH}' at ${MONO_DIR} without resetting commits…"
+			git -C "$BARE_REPO" worktree add "$MONO_DIR" "$NEW_BRANCH"
+		else
+			echo "→ Creating worktree '${NEW_BRANCH}' (from 'origin/${BASE_BRANCH}', tracking origin/main) at ${MONO_DIR}…"
+			git -C "$BARE_REPO" worktree add --no-track -b "$NEW_BRANCH" "$MONO_DIR" "refs/remotes/origin/${BASE_BRANCH}"
+			git -C "$MONO_DIR" branch --set-upstream-to=origin/main "$NEW_BRANCH"
+		fi
 	fi
 fi
 
