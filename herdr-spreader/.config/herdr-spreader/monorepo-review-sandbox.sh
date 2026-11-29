@@ -42,7 +42,8 @@ review_create_tabs() {
   local tab_json pane split_json split_pane command dash_config
   local work_gh="$HOME/.local/bin/gh-work" review_script="$HOME/.config/herdr-spreader/monorepo-review-sandbox.sh"
   herdr tab rename "$agent_tab" '1 - Agent'
-  printf -v command 'cd %q && pi' "$project"
+  # Explicit review-launch consent; do not persist or broaden project trust.
+  printf -v command 'cd %q && pi --approve' "$project"
   herdr pane run "$agent_pane" "$command"
 
   dash_config="$state/${key}.gh-dash.yml"

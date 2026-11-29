@@ -76,6 +76,31 @@ class ReviewPassTest(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "scoped-tool-ok")
         self.assertNotIn("synthetic-review-fixture", r.stdout + r.stderr)
 
+    def test_review_agent_approves_only_its_launch_with_quoted_directory(self):
+        project = self.home / "review worktree's $(touch injected)"
+        project.mkdir()
+        state = self.home / 'review-state'
+        state.mkdir()
+        self.tool('herdr', '''
+if [[ $1 == pane && $2 == run && $3 == agent-pane ]]; then
+  printf '%s' "$4" >"$HOME/agent-command"
+fi
+printf '%s\\n' '{"result":{"root_pane":{"pane_id":"fixture-pane"},"pane":{"pane_id":"fixture-split"}}}'
+''')
+        self.tool('pi', 'printf "%s\\n" "$PWD" "$@" >"$HOME/pi-launch"')
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ':' + os.environ['PATH'])
+        result = subprocess.run(['bash', '-c', 'source "$1"; REVIEW_BRANCH=fixture/branch; REVIEW_PR_NUMBER=12; REVIEW_JIRA_AVAILABLE=false; review_create_tabs workspace agent-tab agent-pane "$2" "$3" REVIEW-PR-12 ""', '_', str(SCRIPT), str(project), str(state)], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command = (self.home / 'agent-command').read_text()
+        self.assertTrue(command.endswith('&& pi --approve'), command)
+        launched = subprocess.run(['bash', '-c', command], env=env, capture_output=True, text=True)
+        self.assertEqual(launched.returncode, 0, launched.stderr)
+        self.assertEqual((self.home / 'pi-launch').read_text().splitlines(), [str(project), '--approve'])
+        self.assertFalse((project / 'injected').exists())
+        self.assertFalse((self.home / '.pi/agent/trust.json').exists())
+        self.assertNotIn('--approve', SCRIPT.with_name('monorepo-worktree-sandbox.sh').read_text())
+        self.assertNotIn('defaultProjectTrust', SCRIPT.read_text())
+
     def test_git_setup_has_no_native_token_or_secret_header(self):
         source = SCRIPT.with_name("monorepo-worktree-sandbox-base.sh").read_text()
         self.assertNotIn("gh auth token", source)
