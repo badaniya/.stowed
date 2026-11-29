@@ -60,6 +60,53 @@ class Tooling:
     def executable(self, name):
         return shutil.which(name, path=self.env['PATH'])
 
+    def tuicr_config_path(self):
+        config = Path(self.env.get('XDG_CONFIG_HOME') or self.home / '.config')
+        if not config.is_absolute():
+            raise RuntimeError('XDG configuration directory must be absolute')
+        return config / 'tuicr/config.toml'
+
+    def tuicr_source_config(self):
+        entry = self.manifest['tuicr']
+        if entry.get('stow_package') != 'tuicr' or entry.get('theme') != 'catppuccin-mocha':
+            raise ValueError('Unsupported declared tuicr theme/package')
+        return self.root / 'tuicr/.config/tuicr/config.toml'
+
+    def tuicr_theme_source_valid(self):
+        source = self.tuicr_source_config()
+        try:
+            return source.is_file() and not source.is_symlink() and len(re.findall(
+                r'^theme\s*=\s*"catppuccin-mocha"\s*(?:#.*)?$', source.read_text(), re.M)) == 1
+        except OSError:
+            return False
+
+    def tuicr_config_ready(self):
+        live = self.tuicr_config_path()
+        return self.tuicr_theme_source_valid() and live.exists() and live.resolve() == self.tuicr_source_config().resolve()
+
+    def ensure_tuicr_config(self):
+        if self.tuicr_config_ready():
+            return
+        if not self.tuicr_theme_source_valid():
+            raise RuntimeError('Declared tuicr Stow configuration is missing or invalid')
+        live = self.tuicr_config_path()
+        if live.exists() or live.is_symlink() or live.parent.is_symlink():
+            raise RuntimeError('Independent tuicr configuration requires explicit migration; preserved')
+        stow = self.executable('stow')
+        if not stow:
+            raise RuntimeError('Install GNU Stow before linking the tuicr theme')
+        config = live.parent.parent
+        if config == self.home / '.config':
+            directory, target, package = self.root, self.home, 'tuicr'
+        else:
+            config.mkdir(parents=True, mode=0o700, exist_ok=True)
+            directory, target, package = self.root / 'tuicr', config, '.config'
+        options = ['--dir', str(directory), '--target', str(target), package]
+        self.execute([stow, '--simulate', *options])
+        self.execute([stow, *options])
+        if not self.tuicr_config_ready():
+            raise RuntimeError('Tuicr theme link did not resolve to the declared Stow configuration')
+
     def dash_binary(self):
         data = Path(self.env.get('XDG_DATA_HOME') or self.home / '.local/share')
         binary = data / 'gh/extensions/gh-dash/gh-dash'
@@ -105,7 +152,8 @@ class Tooling:
             binary = self.executable('tuicr')
             ok, output = self.probe([binary, '--version']) if binary else (False, '')
             pin = self.manifest['tuicr']['version']
-            add('tuicr', ok and version(output) == pin, 'required version ' + pin)
+            add('tuicr', ok and version(output) == pin and self.tuicr_config_ready(),
+                'required version ' + pin + ' and Stow-linked Catppuccin Mocha config')
         if 'gh-dash' in wanted:
             gh = self.executable('gh')
             registered, output = self.probe([gh, 'extension', 'list']) if gh else (False, '')
@@ -131,13 +179,17 @@ class Tooling:
         if prerequisites:
             raise RuntimeError('Install/fix prerequisites first: ' + ', '.join(sorted(prerequisites)))
         if 'tuicr' in missing:
-            mise = self.executable('mise')
-            if not mise:
-                raise RuntimeError('Install mise before installing tuicr')
             entry = self.manifest['tuicr']
-            print('Installing tuicr ' + entry['version'], flush=True)
-            self.execute([mise, 'install', entry['mise'] + '@' + entry['version']])
-            self.execute([mise, 'reshim'])
+            binary = self.executable('tuicr')
+            ok, output = self.probe([binary, '--version']) if binary else (False, '')
+            if not ok or version(output) != entry['version']:
+                mise = self.executable('mise')
+                if not mise:
+                    raise RuntimeError('Install mise before installing tuicr')
+                print('Installing tuicr ' + entry['version'], flush=True)
+                self.execute([mise, 'install', entry['mise'] + '@' + entry['version']])
+                self.execute([mise, 'reshim'])
+            self.ensure_tuicr_config()
         if 'pi' in missing:
             print('Installing/repairing managed Pi', flush=True)
             env = dict(self.env)

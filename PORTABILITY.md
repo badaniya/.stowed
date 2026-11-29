@@ -64,7 +64,15 @@ Checks run version probes, verify the Node minimum (22.19.0), require the manage
 Pi launcher's version to match its version file, and verify both gh-dash's local
 registration and binary version. Missing OS/toolchain prerequisites are reported;
 these scripts do not acquire sudo or install the entire optional mise catalog.
-Tuicr uses mise; gh-dash installation uses the existing pass-scoped gh-work
+Tuicr uses mise. Its check also requires the live config to resolve to
+`tuicr/.config/tuicr/config.toml`, which declares the bundled Catppuccin Mocha
+scheme and shared review preferences. Setup dry-runs GNU Stow before linking
+that package; a missing link is repaired without reinstalling a healthy binary.
+Independent config files or links are preserved and require explicit migration;
+setup never uses `stow --adopt`. Custom `XDG_CONFIG_HOME` locations are respected.
+No theme download or runtime copy of the config is needed.
+
+Gh-dash installation uses the existing pass-scoped gh-work
 wrapper, not native-token fallback. An existing official gh-dash installation is
 backed up under `~/.local/state/dotfiles/review-tools` before replacement.
 

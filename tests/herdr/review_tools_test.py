@@ -34,6 +34,10 @@ class ReviewToolsTest(unittest.TestCase):
         version = self.home / '.pi/agent/install/current-version'
         version.parent.mkdir(parents=True)
         version.write_text('1.6.1\n')
+        self.theme = self.home / '.config/tuicr/config.toml'
+        self.theme.parent.mkdir(parents=True)
+        self.theme.symlink_to(ROOT / 'tuicr/.config/tuicr/config.toml')
+        (self.bin / 'stow').symlink_to('/usr/bin/stow')
         self.checker = self.mod.Tooling(home=self.home, env={'PATH': str(self.bin), 'GH_TOKEN': 'synthetic-credential'})
 
     def tool(self, name, output, code=0):
@@ -46,6 +50,49 @@ class ReviewToolsTest(unittest.TestCase):
 
     def test_complete_fixture_passes(self):
         self.assertEqual(self.bad(), set())
+
+    def test_missing_theme_link_is_readonly_failure(self):
+        self.theme.unlink()
+        self.assertIn('tuicr', self.bad())
+        self.assertFalse(self.theme.exists())
+
+    def test_theme_setup_stows_without_reinstalling_binary(self):
+        self.theme.unlink()
+        calls = []
+        original = self.checker.execute
+        def execute(command, env=None):
+            calls.append(command)
+            original(command, env)
+        with patch.object(self.checker, 'execute', side_effect=execute):
+            self.checker.install(selected={'tuicr'})
+        self.assertEqual(self.theme.resolve(), (ROOT / 'tuicr/.config/tuicr/config.toml').resolve())
+        self.assertTrue(any('--simulate' in command and 'tuicr' in command for command in calls))
+        self.assertFalse(any('install' in command or '--adopt' in command for command in calls))
+        self.assertFalse(self.bad())
+
+    def test_independent_tuicr_config_is_preserved(self):
+        self.theme.unlink()
+        self.theme.write_text('theme = "nord-dark"\nmouse = false\n')
+        before = self.theme.read_bytes()
+        with self.assertRaises(RuntimeError):
+            self.checker.install(selected={'tuicr'})
+        self.assertEqual(self.theme.read_bytes(), before)
+        self.assertFalse(self.theme.is_symlink())
+
+    def test_xdg_theme_link_is_checked(self):
+        custom = self.home / 'xdg'
+        self.checker.env['XDG_CONFIG_HOME'] = str(custom)
+        self.assertIn('tuicr', self.bad())
+        path = custom / 'tuicr/config.toml'
+        path.parent.mkdir(parents=True)
+        path.symlink_to(ROOT / 'tuicr/.config/tuicr/config.toml')
+        self.assertNotIn('tuicr', self.bad())
+
+    def test_custom_xdg_setup_stows_the_config_contents(self):
+        custom = self.home / 'custom-config'
+        self.checker.env['XDG_CONFIG_HOME'] = str(custom)
+        self.checker.install(selected={'tuicr'})
+        self.assertEqual((custom / 'tuicr/config.toml').resolve(), (ROOT / 'tuicr/.config/tuicr/config.toml').resolve())
 
     def test_exact_pin_and_broken_shim_are_reported(self):
         self.tool('tuicr', 'tuicr 0.29.0')
