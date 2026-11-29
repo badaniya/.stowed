@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "scopes": {
+    "review": {"tools": ["herdr", "herdr-spreader", "review-tools"], "state": ["git-filter"], "readonly": false},
+    "sandbox-create": {"tools": ["herdr", "herdr-spreader", "git", "jq", "rg", "incus", "labctl", "gh", "gh-work", "pass", "gpg"], "state": [], "readonly": false},
+    "sandbox-delete": {"tools": ["herdr", "incus", "labctl", "jq", "git", "rg"], "state": [], "readonly": false},
+    "sandbox-attach": {"tools": ["incus", "labctl", "jq"], "state": [], "readonly": false},
+    "sandbox-menu": {"tools": ["herdr", "incus", "labctl", "jq"], "state": [], "readonly": true},
+    "exposure-menu": {"tools": ["ip", "incus", "jq", "dialog"], "state": [], "readonly": true},
+    "vm": {"tools": ["herdr", "herdr-spreader", "kubectl", "k9s", "ssh", "private-shell"], "state": [], "readonly": false},
+    "vm-import": {"tools": ["herdr", "herdr-spreader", "kubectl", "k9s", "ssh"], "state": [], "readonly": false},
+    "cloud": {"tools": ["herdr", "ssh", "private-shell", "work-db"], "state": [], "readonly": false},
+    "topology": {"tools": ["herdr", "herdr-spreader", "ssh", "private-shell"], "state": [], "readonly": false},
+    "topology-local": {"tools": ["herdr", "herdr-spreader", "ssh", "private-shell", "docker", "lazydocker"], "state": [], "readonly": false},
+    "jira": {"tools": ["herdr", "herdr-spreader", "jira", "jira-work", "pass", "gpg"], "state": [], "readonly": false},
+    "pi-workspace": {"tools": ["herdr", "herdr-spreader", "pi", "node", "npm"], "state": ["git-filter"], "readonly": false},
+    "notes": {"tools": ["herdr", "herdr-spreader", "nvim"], "state": [], "readonly": false},
+    "todo": {"tools": ["herdr", "tuxedo", "claude"], "state": ["claude-settings"], "readonly": false}
+  },
+  "routes": [
+    {"pattern": "ws-vm-testbed-*.toml", "scope": "vm"},
+    {"pattern": "import-vm-testbed.toml", "scope": "vm-import"},
+    {"pattern": "ws-cloud-testbed-*.toml", "scope": "cloud"},
+    {"pattern": "ws-rack[0-9]-topology.toml", "scope": "topology"},
+    {"pattern": "ws-*-ci-topology.toml", "scope": "topology"},
+    {"pattern": "ws-*-local-topology.toml", "scope": "topology-local"},
+    {"pattern": "ws-monorepo-review-sandbox.toml", "scope": "review"},
+    {"pattern": "ws-monorepo-worktree-sandbox.toml", "scope": "sandbox-create"},
+    {"pattern": "ws-multirepo-worktree-sandbox.toml", "scope": "sandbox-create"},
+    {"pattern": "ws-*-sandbox-remove.toml", "scope": "sandbox-delete"},
+    {"pattern": "sandbox-attach.toml", "scope": "sandbox-attach"},
+    {"pattern": "sandbox-control.toml", "scope": "sandbox-menu"},
+    {"pattern": "sandbox-exposure.toml", "scope": "exposure-menu"},
+    {"pattern": "ws-jira.toml", "scope": "jira"},
+    {"pattern": "ws-stowed.toml", "scope": "pi-workspace"},
+    {"pattern": "ws-vault.toml", "scope": "notes"},
+    {"pattern": "ws-todo.toml", "scope": "todo"}
+  ],
+  "mise": {
+    "node": "node",
+    "gh": "aqua:cli/cli",
+    "jq": "aqua:jqlang/jq",
+    "rg": "aqua:BurntSushi/ripgrep",
+    "k9s": "aqua:derailed/k9s",
+    "lazydocker": "aqua:jesseduffield/lazydocker"
+  },
+  "cargo": {
+    "tuxedo": {
+      "repository": "https://github.com/webstonehq/tuxedo",
+      "revision": "4a908375b6746ebffefa94b3697ee8dbee818b4a"
+    }
+  },
+  "wrappers": {
+    "labctl": "incus/.local/bin/labctl",
+    "gh-work": "secrets/.local/bin/gh-work",
+    "pass-unlocked": "secrets/.local/bin/pass-unlocked",
+    "jira-work": "secrets/.local/bin/jira-work",
+    "work-db": "secrets/.local/bin/work-db",
+    "herdr-spreader": "herdr-spreader/.local/bin/herdr-spreader"
+  }
+}

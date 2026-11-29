@@ -70,16 +70,10 @@ else
 fi
 
 step "Git filters"
-pi_filter="jq 'del(.lastChangelogVersion, .extensionChangelogVersions)'"
-if [ "$(git -C "$repo_root" config --get filter.pi-settings.clean || true)" = "$pi_filter" ] &&
-   [ "$(git -C "$repo_root" config --bool --get filter.pi-settings.required || true)" = true ]; then
-  note "required pi-settings filter configured"
-elif $check_only; then
-  warn "pi-settings filter missing or not required: run scripts/bootstrap.sh to repair"
+if $check_only; then
+  python3 "$repo_root/scripts/bootstrap-local-state.py" git-filter --check || warn "pi-settings filter missing or requires explicit repair"
 else
-  git -C "$repo_root" config filter.pi-settings.clean "$pi_filter"
-  git -C "$repo_root" config filter.pi-settings.required true
-  note "configured required pi-settings filter"
+  python3 "$repo_root/scripts/bootstrap-local-state.py" git-filter
 fi
 
 step "Private settings"
@@ -118,9 +112,9 @@ fi
 
 step "Claude settings"
 if $check_only; then
-  "$repo_root/scripts/claude-settings.sh" check || warn "settings.json differs from settings.base.json"
+  python3 "$repo_root/scripts/bootstrap-local-state.py" claude-settings --check || warn "Claude settings missing or requires explicit repair"
 else
-  "$repo_root/scripts/claude-settings.sh" apply
+  python3 "$repo_root/scripts/bootstrap-local-state.py" claude-settings
 fi
 
 step "Claude marketplaces and plugins"
@@ -150,8 +144,8 @@ else
     fi
   done < <(jq -r '.enabledPlugins // {} | to_entries[] | select(.value) | .key' "$claude_dir/settings.json")
 
-  # Installing can rewrite settings.json; put the declared state back.
-  $check_only || "$repo_root/scripts/claude-settings.sh" apply
+  # Do not replace local preferences after plugin installation. Taking the
+  # declared base wholesale remains an explicit claude-settings.sh apply action.
 fi
 
 step "Pi runtime and packages"

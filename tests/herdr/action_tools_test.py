@@ -1,0 +1,149 @@
+import importlib.util
+import os
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class ActionToolTests(unittest.TestCase):
+    def setUp(self):
+        path = ROOT / 'scripts/action-tools.py'
+        self.assertTrue(path.is_file(), 'Scoped dependency engine is missing')
+        spec = importlib.util.spec_from_file_location('action_tools_test_module', path)
+        assert spec is not None and spec.loader is not None
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name)
+        self.engine = self.module.ActionTooling(home=self.home, env={'PATH': '/usr/bin', 'GH_TOKEN': 'fixture-token'}, root=ROOT)
+
+    def test_non_agent_check_does_not_probe_review_tools(self):
+        with mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'fixture')) as probe:
+            self.engine.check('notes')
+            self.assertFalse(any('extension' in str(call) for call in probe.call_args_list))
+
+    def test_installer_error_body_is_not_exposed(self):
+        with mock.patch.object(self.module.subprocess, 'Popen') as popen:
+            process = popen.return_value
+            process.communicate.return_value = ('fixture-private-output', 'fixture-private-error')
+            process.returncode = 1
+            with self.assertRaises(RuntimeError) as raised:
+                self.engine.execute(['fixture-program'])
+            self.assertNotIn('fixture-private', str(raised.exception))
+            self.assertTrue(popen.call_args.kwargs['start_new_session'])
+
+    def test_provider_environment_does_not_inherit_tracing_secrets(self):
+        self.engine.tooling.env['LANGFUSE_SECRET_KEY'] = str(mock.sentinel.tracing_value)
+        with mock.patch.object(self.module.subprocess, 'Popen') as popen:
+            popen.return_value.communicate.return_value = ('', '')
+            popen.return_value.returncode = 0
+            self.engine.execute(['fixture-program'])
+            self.assertNotIn('LANGFUSE_SECRET_KEY', popen.call_args.kwargs['env'])
+
+    def test_remote_cloud_scope_does_not_require_host_kubernetes_tools(self):
+        tools = self.engine.requirements('cloud')
+        self.assertNotIn('k9s', tools)
+        self.assertNotIn('kubectl', tools)
+        self.assertIn('ssh', tools)
+
+    def test_missing_spreader_uses_declared_plugin_pin(self):
+        destination = self.home / '.local/bin/herdr-spreader'
+        destination.parent.mkdir(parents=True)
+        destination.symlink_to(ROOT / self.engine.manifest['wrappers']['herdr-spreader'])
+        with mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/herdr'), \
+                mock.patch.object(self.engine, 'execute') as execute:
+            self.engine.install_missing('notes', [{'tool': 'herdr-spreader', 'ok': False}])
+        args = execute.call_args.args[0]
+        self.assertIn('--ref', args)
+        self.assertIn('yuk1ty/herdr-spreader', args)
+
+    def test_tuxedo_uses_readme_source_and_immutable_revision(self):
+        with mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/cargo'), \
+                mock.patch.object(self.engine, 'execute') as execute:
+            self.engine.install_missing('todo', [{'tool': 'tuxedo', 'ok': False}])
+        command = execute.call_args.args[0]
+        self.assertIn('https://github.com/webstonehq/tuxedo', command)
+        self.assertIn('--rev', command)
+        self.assertIn('--locked', command)
+        env = execute.call_args.kwargs['env']
+        self.assertNotEqual(env['CARGO_HOME'], str(self.home / '.cargo'))
+        self.assertEqual(env['GIT_CONFIG_GLOBAL'], os.devnull)
+
+    def test_unknown_scope_fails_closed(self):
+        with self.assertRaises(ValueError):
+            self.engine.check('unregistered')
+
+    def test_environment_clears_token_without_changing_precedence(self):
+        self.assertNotIn('GH_TOKEN', self.engine.tooling.env)
+        self.assertTrue(self.engine.tooling.env['PATH'].startswith('/usr/bin'))
+        self.assertEqual(self.engine.tooling.env['MISE_AUTO_INSTALL'], '0')
+
+    def test_readonly_missing_is_reported_without_lock_or_install(self):
+        with mock.patch.object(self.engine, 'check', return_value=[{'tool': 'dialog', 'ok': False}]), \
+                mock.patch.object(self.engine, 'install_missing') as install:
+            with self.assertRaises(RuntimeError):
+                self.engine.ensure('exposure-menu')
+            install.assert_not_called()
+        self.assertFalse((self.home / '.local/state').exists())
+
+    def test_setup_rechecks_and_is_noop_when_healthy(self):
+        with mock.patch.object(self.engine, 'check', return_value=[]), \
+                mock.patch.object(self.engine, 'install_missing') as install:
+            self.engine.ensure('notes')
+            install.assert_not_called()
+
+    def test_missing_install_rechecked_before_success(self):
+        missing = [{'tool': 'pi', 'ok': False}]
+        with mock.patch.object(self.engine, 'check', side_effect=[missing, missing, []]), \
+                mock.patch.object(self.engine, 'install_missing') as install:
+            self.engine.ensure('pi-workspace')
+            install.assert_called_once()
+
+    def test_failed_setup_never_launches_command(self):
+        with mock.patch.object(self.engine, 'ensure', side_effect=RuntimeError('missing prerequisite')), \
+                mock.patch('os.execvpe') as launch:
+            with self.assertRaises(RuntimeError):
+                self.engine.run('notes', ['printf', 'fixture'])
+            launch.assert_not_called()
+
+    def test_argv_is_not_reparsed(self):
+        with mock.patch.object(self.engine, 'ensure'), mock.patch('os.execvpe') as launch:
+            self.engine.run('notes', ['printf', 'space and $(not-executed)'])
+            self.assertEqual(launch.call_args.args[:2], ('printf', ['printf', 'space and $(not-executed)']))
+
+    def test_parallel_setup_installs_once(self):
+        ready = threading.Event()
+        calls = []
+        def check(scope):
+            return [] if ready.is_set() else [{'tool': 'pi', 'ok': False}]
+        def install(scope, rows):
+            calls.append(scope)
+            time.sleep(0.05)
+            ready.set()
+        with mock.patch.object(self.engine, 'check', side_effect=check), \
+                mock.patch.object(self.engine, 'install_missing', side_effect=install):
+            threads = [threading.Thread(target=self.engine.ensure, args=('pi-workspace',)) for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(len(calls), 1)
+
+    def test_cancelled_wait_does_not_install(self):
+        with mock.patch.object(self.engine, 'check', return_value=[{'tool': 'pi', 'ok': False}]), \
+                mock.patch.object(self.module.fcntl, 'flock', side_effect=BlockingIOError), \
+                mock.patch.object(self.module.time, 'sleep', side_effect=KeyboardInterrupt), \
+                mock.patch.object(self.engine, 'install_missing') as install:
+            with self.assertRaises(KeyboardInterrupt):
+                self.engine.ensure('pi-workspace')
+            install.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -160,8 +160,11 @@ def notify_failure(name, status, message, sources):
     finish_failure(log, name, status)
 
 
-def run_action(name, command):
+def run_action(name, command, bootstrap_scope=None):
     env = dict(os.environ, **{ACTIVE: '1'})
+    if bootstrap_scope:
+        engine = Path(__file__).resolve().parents[3] / 'scripts/action-tools.py'
+        command = ['python3', str(engine), '--scope', bootstrap_scope, '--run', '--', *command]
     # Persistent servers can predate shell setup. Supply stable user launchers
     # and mise shims without sourcing profiles or overriding inherited precedence.
     data = Path(env.get('XDG_DATA_HOME') or Path.home() / '.local/share')
@@ -311,6 +314,7 @@ def main():
     modes = parser.add_subparsers(dest='mode', required=True)
     run = modes.add_parser('run')
     run.add_argument('--name', required=True)
+    run.add_argument('--bootstrap-scope')
     run.add_argument('command', nargs=argparse.REMAINDER)
     notify = modes.add_parser('notify')
     notify.add_argument('--name', required=True)
@@ -328,7 +332,7 @@ def main():
         command = args.command[1:] if args.command[:1] == ['--'] else args.command
         if not command:
             parser.error('run requires a command after --')
-        return run_action(args.name, command)
+        return run_action(args.name, command, args.bootstrap_scope) if args.bootstrap_scope else run_action(args.name, command)
     if args.mode == 'notify':
         if not 1 <= args.status <= 255:
             parser.error('notify requires a failure status from 1 to 255')

@@ -617,9 +617,12 @@ class IntegrationTests(unittest.TestCase):
             data = tomllib.loads(action.read_text())
             with self.subTest(action=action.name):
                 command = shlex.split(data['command'])
-                self.assertIn('herdr-action-errors.py', command[1])
-                self.assertEqual(command[2:4], ['run', '--name'])
-                self.assertEqual(command[4], data['name'])
+                self.assertIn('action-bootstrap.sh', command[1])
+                self.assertEqual(command[2], '--scope')
+                self.assertEqual(command[4:6], ['--', 'python3'])
+                self.assertIn('herdr-action-errors.py', command[6])
+                self.assertEqual(command[7:9], ['run', '--name'])
+                self.assertEqual(command[9], data['name'])
                 self.assertIn('--', command)
 
     @unittest.skipUnless(RUNNER.exists(), 'runner not implemented yet')
@@ -628,7 +631,16 @@ class IntegrationTests(unittest.TestCase):
             home = Path(temporary)
             scripts = home / '.config/herdr-spreader'
             scripts.mkdir(parents=True)
-            (scripts / RUNNER.name).symlink_to(RUNNER)
+            # Isolate setup: this test proves capture after a successful bootstrap.
+            fake_repo = home / 'fixture-repo'
+            fake_runner = fake_repo / 'herdr-spreader/.config/herdr-spreader' / RUNNER.name
+            fake_runner.parent.mkdir(parents=True)
+            fake_runner.write_text(RUNNER.read_text())
+            (scripts / RUNNER.name).symlink_to(fake_runner)
+            (scripts / 'action-bootstrap.sh').symlink_to(SCRIPTS / 'action-bootstrap.sh')
+            engine = fake_repo / 'scripts/action-tools.py'
+            engine.parent.mkdir()
+            engine.write_text('import os,sys\ni=sys.argv.index("--")\nos.execvp(sys.argv[i+1],sys.argv[i+1:])\n')
             binary = home / 'bin'
             binary.mkdir()
             spreader = binary / 'herdr-spreader'
@@ -640,7 +652,7 @@ class IntegrationTests(unittest.TestCase):
                 action = tomllib.loads(path.read_text())
                 command = action['command']
                 for argument in shlex.split(command):
-                    if argument.endswith('.sh'):
+                    if argument.endswith('.sh') and not argument.endswith('/action-bootstrap.sh'):
                         stub = home / argument.removeprefix('~/')
                         stub.write_text('#!/bin/sh\necho "Error: forced action failure" >&2\nexit 31\n')
                 rendered = command.replace('{{.Value}}', 'fixture-value')

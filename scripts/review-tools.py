@@ -69,13 +69,17 @@ class Tooling:
             available = False
         return str(binary) if available else self.executable('gh-dash')
 
-    def check(self):
+    def check(self, selected=None):
         rows = []
+        wanted = set(selected) if selected is not None else (
+            set(self.manifest['prerequisites']) | set(self.manifest['wrappers']) | {'pi', 'tuicr', 'gh-dash'})
 
         def add(name, ok, detail):
             rows.append({'tool': name, 'ok': bool(ok), 'detail': detail})
 
         for name, arguments in self.manifest['prerequisites'].items():
+            if name not in wanted:
+                continue
             binary = self.executable(name)
             ok, output = self.probe([binary, *arguments]) if binary else (False, '')
             if name == 'node' and ok:
@@ -87,27 +91,31 @@ class Tooling:
                 detail += '; Node >= ' + self.manifest['node_minimum']
             add(name, ok, detail)
         for name in self.manifest['wrappers']:
-            add(name, self.executable(name), 'executable wrapper required; credentials are not probed')
-        try:
-            expected = (self.managed / 'current-version').read_text().strip()
-        except OSError:
-            expected = ''
-        ok, output = self.probe([str(self.launcher), '--version'])
-        add('pi', ok and bool(re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][\w.-]+)?', expected))
-            and output.strip() == expected, 'managed launcher must match current-version')
-        binary = self.executable('tuicr')
-        ok, output = self.probe([binary, '--version']) if binary else (False, '')
-        pin = self.manifest['tuicr']['version']
-        add('tuicr', ok and version(output) == pin, 'required version ' + pin)
-        gh = self.executable('gh')
-        registered, output = self.probe([gh, 'extension', 'list']) if gh else (False, '')
-        pin = self.manifest['gh-dash']['version']
-        registered = registered and any(self.manifest['gh-dash']['repository'] in line
-                                        and version(line) == pin for line in output.splitlines())
-        binary = self.dash_binary()
-        ok, output = self.probe([binary, '--version']) if binary else (False, '')
-        add('gh-dash', registered and ok and version(output) == pin,
-            'registered extension and runnable binary required at ' + pin)
+            if name in wanted:
+                add(name, self.executable(name), 'executable wrapper required; credentials are not probed')
+        if 'pi' in wanted:
+            try:
+                expected = (self.managed / 'current-version').read_text().strip()
+            except OSError:
+                expected = ''
+            ok, output = self.probe([str(self.launcher), '--version'])
+            add('pi', ok and bool(re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][\w.-]+)?', expected))
+                and output.strip() == expected, 'managed launcher must match current-version')
+        if 'tuicr' in wanted:
+            binary = self.executable('tuicr')
+            ok, output = self.probe([binary, '--version']) if binary else (False, '')
+            pin = self.manifest['tuicr']['version']
+            add('tuicr', ok and version(output) == pin, 'required version ' + pin)
+        if 'gh-dash' in wanted:
+            gh = self.executable('gh')
+            registered, output = self.probe([gh, 'extension', 'list']) if gh else (False, '')
+            pin = self.manifest['gh-dash']['version']
+            registered = registered and any(self.manifest['gh-dash']['repository'] in line
+                                            and version(line) == pin for line in output.splitlines())
+            binary = self.dash_binary()
+            ok, output = self.probe([binary, '--version']) if binary else (False, '')
+            add('gh-dash', registered and ok and version(output) == pin,
+                'registered extension and runnable binary required at ' + pin)
         return rows
 
     def execute(self, command, env=None):
@@ -116,8 +124,8 @@ class Tooling:
         if r.returncode:
             raise RuntimeError('Installation failed for ' + Path(command[0]).name + '; no subprocess output exposed')
 
-    def install(self):
-        rows = self.check()
+    def install(self, selected=None):
+        rows = self.check(selected=selected)
         missing = {r['tool'] for r in rows if not r['ok']}
         prerequisites = missing - {'pi', 'tuicr', 'gh-dash'}
         if prerequisites:
@@ -159,7 +167,7 @@ class Tooling:
                 self.execute([gh, 'extension', 'remove', 'gh-dash'])
             print('Installing gh-dash ' + entry['version'], flush=True)
             self.execute([str(wrapper), 'extension', 'install', entry['repository'], '--pin', 'v' + entry['version']])
-        remaining = [r['tool'] for r in self.check() if not r['ok']]
+        remaining = [r['tool'] for r in self.check(selected=selected) if not r['ok']]
         if remaining:
             raise RuntimeError('Installed tools still fail checks: ' + ', '.join(remaining))
 

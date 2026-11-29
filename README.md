@@ -106,8 +106,8 @@ $HOME/.stowed/scripts/bootstrap.sh           # set up or repair (safe to rerun)
 $HOME/.stowed/scripts/bootstrap.sh --check   # report what is missing
 ```
 
-It configures the required Git clean filter that excludes Pi's version stamps from commits, writes Claude's
-`settings.json` from the tracked `settings.base.json`, installs the declared
+It configures the required Git clean filter that excludes Pi's version stamps from commits, creates Claude's
+`settings.json` from the tracked `settings.base.json` only when missing (preserving existing private preferences), installs the declared
 Claude marketplaces and plugins, installs the Pi runtime and packages, and
 installs the Herdr plugins listed in `herdr/.config/herdr/plugins.txt` (add a
 line there when you install a new one).
@@ -117,6 +117,13 @@ Pi's `settings.json` stays tracked: only `lastChangelogVersion` and
 file retains these fields, and all other settings (including new keys) remain
 tracked. Bootstrap installs this local filter on each clone and makes failures
 fatal, so invalid JSON or an unavailable `jq` cannot silently bypass it.
+
+Quick actions use scoped dependency setup rather than applying every setting on
+launch. Existing Claude preferences are preserved; only a missing settings file
+is generated. Private database metadata belongs in `~/.private_work_db/config.json`,
+with passwords referenced from plain `pass`, not embedded in launcher commands.
+The database reference launcher deliberately defers live transport until an
+approved RAM/IPC adapter is configured. See [private DB separation](secrets/WORK_DB.md).
 If Git reports the file modified but `git diff` is empty, run
 `git add -- pi/.pi/agent/settings.json` from the repo root to refresh its status
 through the filter without rewriting the live file. Avoid `assume-unchanged`
@@ -433,8 +440,10 @@ npm install -g @mistweaverco/kulala-fmt
 ### 12) Tuxedo - TUI Todo List
 
 ```bash
-# Rust cargo dependency
-cargo install --git https://github.com/webstonehq/tuxedo
+# README source: https://github.com/webstonehq/tuxedo
+# Scoped setup uses the immutable commit in scripts/action-tools.json and --locked.
+# Its public Cargo cache is separate from private Cargo credentials/configuration.
+python3 "$HOME/.stowed/scripts/action-tools.py" --scope todo --setup
 ```
 
 ### 13) pls - A prettier and powerful ls(1) for the pros

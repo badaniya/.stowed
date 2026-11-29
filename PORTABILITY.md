@@ -73,6 +73,40 @@ or a sandbox. The worker skips the parent check. Check mode does not test provid
 login or Kubernetes access. Build-pane guest tools remain the golden image and
 labctl's responsibility; no image is rebuilt by host-tool provisioning.
 
+## Scoped quick-action setup
+
+All configured quick actions enter `action-bootstrap.sh` before the existing error
+runner launches their command. `scripts/action-tools.json` gives each action an
+explicit scope; the public configurations and optional private overlays share the
+same contract. Missing declared user-level tools are installed and checked again
+before persistent workspaces, panes or sandboxes are created. Concurrent setup is
+serialized per user; cancellation does not queue a later action launch.
+
+```sh
+# Local, read-only dependency/state check (no installs, credentials or network probes).
+python3 "$HOME/.stowed/scripts/action-tools.py" --scope review --check
+# Explicit scoped user-level setup, not the full host bootstrap.
+python3 "$HOME/.stowed/scripts/action-tools.py" --scope review --setup
+```
+
+Cleanup uses a minimal scope, not review GUIs. Exposure and sandbox menus use
+read-only checks; selecting detection/status never installs DHCP tools or probes
+leases. OS/private prerequisites and disabled or independently managed components
+require explicit repair/consent, never silent sudo. Services, host networking,
+private keys and the shared image are not provisioned by the action gate.
+
+Scope checks distinguish local tools from commands executed on remote hosts or in
+guests. Private shell declarations are checked for presence only, not sourced or
+authenticated. Readiness does not prove SSH/Kubernetes/provider authentication or
+live device compatibility. Tools without a trusted install declaration are
+reported as prerequisites rather than installed from guessed sources.
+
+The Git filter can be created when absent; a custom filter is preserved and
+requires consent. Missing Claude settings are generated from the declared base
+with mode 0600, but existing settings and secret-bearing environment entries are
+not read or replaced by scoped setup. Taking the base wholesale remains an
+explicit `scripts/claude-settings.sh apply` operation.
+
 ## Runtime migration (offline only)
 
 The current folded Stow link remains valid. To move Herdr's sessions, plugin builds, caches and registry out of the checkout, quit Herdr yourself first. This will interrupt its sessions: plan downtime and save important work.

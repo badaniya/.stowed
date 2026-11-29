@@ -22,12 +22,18 @@ class PiSettingsFilterTests(unittest.TestCase):
             path.mkdir(parents=True)
         shutil.copy(REPO / 'scripts/bootstrap.sh', self.repo / 'scripts/bootstrap.sh')
         shutil.copy(REPO / '.gitattributes', self.repo / '.gitattributes')
+        shutil.copy(REPO / 'scripts/bootstrap-local-state.py', self.repo / 'scripts/bootstrap-local-state.py')
+        shutil.copy(REPO / 'scripts/claude-settings.sh', self.repo / 'scripts/claude-settings.sh')
+        claude_dir = self.repo / 'claude/.claude'
+        claude_dir.mkdir(parents=True)
+        (claude_dir / 'settings.base.json').write_text('{"theme":"dark"}')
+        (self.home / '.claude').symlink_to(claude_dir)
         # Exercise the real Git-filter bootstrap; unrelated installers are isolated.
-        for name in ('private-links.sh', 'claude-settings.sh', 'pi-bootstrap.sh'):
+        for name in ('private-links.sh', 'pi-bootstrap.sh'):
             path = self.repo / 'scripts' / name
             path.write_text('#!/usr/bin/env bash\nexit 0\n')
             path.chmod(0o755)
-        for name in ('bash', 'git', 'jq', 'rg', 'dirname', 'python3'):
+        for name in ('bash', 'git', 'jq', 'rg', 'dirname', 'python3', 'mktemp', 'cat', 'mv'):
             executable = shutil.which(name)
             assert executable is not None, f'{name} is required for these tests'
             (self.bin / name).symlink_to(executable)
@@ -54,6 +60,13 @@ class PiSettingsFilterTests(unittest.TestCase):
     def configure(self):
         result = self.bootstrap()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_existing_claude_preferences_are_not_replaced_by_bootstrap(self):
+        live = self.home / '.claude/settings.json'
+        live.write_text('{"theme":"light","env":{"PRIVATE_SETTING":"fixture-only"}}\n')
+        before = live.read_bytes()
+        self.configure()
+        self.assertEqual(live.read_bytes(), before)
 
     def test_bootstrap_requires_filter_and_is_idempotent(self):
         self.configure()
