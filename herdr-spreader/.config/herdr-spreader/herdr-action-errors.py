@@ -243,12 +243,14 @@ def read_failure(log):
         output = display_text(stream.read().decode(errors='replace'))
     errors = [line for line in output.splitlines() if re.search(r'error|failed|fatal|exception|refusing', line, re.IGNORECASE)]
     summary = errors[-1] if errors else next((line for line in reversed(output.splitlines()) if line.strip()), 'Command exited without output.')
+    if len(output.splitlines()) <= 8 and output.strip():
+        summary = output.strip()
     header = f'{display_text(meta["name"])}\nExit status: {meta["status"]}   {meta["time"]}\n\n{summary}\n\nFull log: {log}\nWorkspace: HERDR-ACTION-ERRORS\n\n'
     return header, output
 
 
 def show_log(log):
-    header, _ = read_failure(log)
+    header, output = read_failure(log)
     meta = read_metadata(log)
     if tab := os.environ.get('HERDR_TAB_ID'):
         try:
@@ -256,7 +258,10 @@ def show_log(log):
             api('tab.rename', {'tab_id': tab, 'label': label})
         except (OSError, KeyError, ValueError, RuntimeError) as error:
             warn(f'could not label log tab: {error}')
-    print(header)
+    print(header, end='')
+    if not output.strip() or output.strip() in header:
+        return
+    print('--- Command output ---\n')
     with log.open(errors='replace') as stream:
         for line in stream:
             print(display_text(line), end='')
@@ -274,6 +279,7 @@ def configure_popup_colors(screen):
 
 def show_popup(log):
     header, output = read_failure(log)
+    content = header if not output.strip() or output.strip() in header else header + '--- Command output ---\n' + output
 
     def draw(screen):
         curses.curs_set(0)
@@ -283,7 +289,7 @@ def show_popup(log):
         while True:
             height, width = screen.getmaxyx()
             rows = []
-            for line in (header + output).splitlines():
+            for line in content.splitlines():
                 rows.extend(textwrap.wrap(line, max(1, width - 4), replace_whitespace=False) or [''])
             available = max(1, height - 2)
             offset = min(offset, max(0, len(rows) - available))
@@ -340,12 +346,21 @@ def main():
         return 0
     if not args.log:
         parser.error('a log path is required')
-    if args.mode == 'report':
-        deferred_report(args.log, args.picker)
-    elif args.mode == 'popup':
-        show_popup(args.log)
-    else:
-        show_log(args.log)
+    try:
+        if args.mode == 'report':
+            deferred_report(args.log, args.picker)
+        elif args.mode == 'popup':
+            show_popup(args.log)
+        else:
+            show_log(args.log)
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        # Old tabs can outlive retained logs; show a concise stale-view message.
+        # Do not expose raw exception/provider output in the terminal.
+        if args.mode in ('log', 'popup'):
+            print('Action error log is unavailable (it may have been removed).\n'
+                  'Retry the action to capture a fresh failure.', file=sys.stderr)
+            return 1
+        raise error
     return 0
 
 

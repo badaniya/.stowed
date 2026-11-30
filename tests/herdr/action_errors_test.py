@@ -408,6 +408,22 @@ class ReporterTests(unittest.TestCase):
         self.assertIn('Workspace: HERDR-ACTION-ERRORS', output.getvalue())
         self.assertNotIn('\x1b', output.getvalue())
 
+    def test_short_error_is_displayed_once_with_followup_lines(self):
+        self.log.write_text('Error: No review target found.\nUse Delete MONOREPO-WORKTREE.\nNothing was deleted.\n')
+        with patch.object(self.module, 'api'), patch.object(sys, 'stdout', new_callable=io.StringIO) as output:
+            self.module.show_log(self.log)
+        self.assertEqual(output.getvalue().count('Error: No review target found.'), 1)
+        self.assertEqual(output.getvalue().count('Use Delete MONOREPO-WORKTREE.'), 1)
+
+    def test_missing_log_view_has_no_python_traceback(self):
+        self.log.unlink()
+        env = {k: v for k, v in os.environ.items() if not k.startswith('HERDR_')}
+        result = subprocess.run([sys.executable, str(SCRIPTS / 'herdr-action-errors.py'), 'log', '--log', str(self.log)],
+                                env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('Traceback', result.stdout + result.stderr)
+        self.assertIn('unavailable', result.stdout + result.stderr)
+
     def test_popup_requests_terminal_default_background(self):
         screen = Mock()
         with patch.object(self.module.curses, 'start_color'), \
