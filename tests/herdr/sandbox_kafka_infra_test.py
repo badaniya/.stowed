@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPER = ROOT / 'incus/.local/share/labctl/kafka-infra.py'
@@ -72,6 +73,19 @@ class KafkaInfraTests(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, exit_code == 0, result.stderr)
                 self.assertEqual('INFRA_READY' in result.stdout, exit_code == 0)
+
+    def test_execution_loads_private_inputs_before_make(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            override = directory / 'override.mk'
+            args = ['kafka-infra', '--development', str(directory), '--host-ip', '10.77.10.13']
+            with patch('sys.argv', args), patch.object(module, 'prepare', return_value=override), \
+                 patch.object(module.subprocess, 'run') as run:
+                run.return_value.returncode = 17
+                self.assertEqual(module.main(), 17)
+                self.assertEqual(run.call_args.args[0], ['/usr/local/bin/labctl-with-inputs', 'make', '-f', 'Makefile', '-f', str(override), 'start-infra'])
+                self.assertEqual(run.call_args.kwargs['cwd'], directory)
 
     def test_installer_includes_kafka_helper(self):
         source = (ROOT / 'herdr-spreader/.config/herdr-spreader/install-pane-shell.py').read_text()

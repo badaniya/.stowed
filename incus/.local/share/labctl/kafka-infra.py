@@ -62,7 +62,9 @@ def main() -> int:
         if args.prepare_only:
             print(override)
             return 0
-        return subprocess.run(['make', '-f', 'Makefile', '-f', str(override), args.target],
+        # Also required for direct/manual recovery: otherwise Make silently uses
+        # image defaults (e.g. 1000 emulator threads) instead of private settings.
+        return subprocess.run(['/usr/local/bin/labctl-with-inputs', 'make', '-f', 'Makefile', '-f', str(override), args.target],
                               cwd=args.development, check=False).returncode
     except (OSError, ValueError):
         parser.exit(1, 'Sandbox Kafka configuration failed; worktree source and volumes preserved.\n')

@@ -189,6 +189,10 @@ sandboxes. Existing guests need the public helpers installed before adopting
 this hook; the shared `install-pane-shell.py --project <project> --instance
 <instance>` installer handles both and preserves independently installed files.
 
+The helper always runs Make through `labctl-with-inputs`, including direct/manual
+recovery, so private emulator resource settings are retained instead of falling
+back to image defaults.
+
 The helper leaves application worktrees unchanged. It creates private runtime
 Compose/Make files, overrides Make's legacy `HOST_IP` detection, advertises Kafka's
 internal listener as `kafka:9093`, and uses that listener for topic initialization.
