@@ -4,12 +4,15 @@ import importlib.util
 import io
 import json
 import os
+import pty
+import select
 import shlex
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 import unittest
@@ -30,6 +33,59 @@ def load_runner():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class ForwardOutputTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_runner()
+
+    def forward(self, payload, flags=0, tty=True):
+        output = Mock(buffer=io.BytesIO())
+        output.isatty.return_value = tty
+        with (patch.object(self.module.sys, 'stdout', output),
+              patch.object(termios, 'tcgetattr', return_value=[0, flags, 0, 0, 0, 0, []]) as attributes):
+            self.module.forward_output(io.BytesIO(payload))
+        return output.buffer.getvalue(), attributes
+
+    def test_raw_tty_gets_carriage_returns_without_changing_existing_crlf(self):
+        payload = b'{\n  "ready": true,\r\n  "target": "192.0.2.1"\n}\n'
+        expected = b'{\r\n  "ready": true,\r\n  "target": "192.0.2.1"\r\n}\r\n'
+        for flags in (0, termios.OPOST):
+            with self.subTest(flags=flags):
+                rendered, _ = self.forward(payload, flags)
+                self.assertEqual(rendered, expected)
+
+    def test_real_raw_pty_renders_each_json_line_at_column_zero(self):
+        master, slave = pty.openpty()
+        try:
+            attributes = termios.tcgetattr(slave)
+            attributes[1] &= ~termios.OPOST
+            termios.tcsetattr(slave, termios.TCSANOW, attributes)
+            with os.fdopen(os.dup(slave), 'w') as output, patch.object(self.module.sys, 'stdout', output):
+                self.module.forward_output(io.BytesIO(b'{\n  "ready": true\n}\n'))
+            self.assertTrue(select.select([master], [], [], 2)[0])
+            self.assertEqual(os.read(master, 4096), b'{\r\n  "ready": true\r\n}\r\n')
+            self.assertEqual(termios.tcgetattr(slave), attributes)
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def test_normal_tty_and_redirected_output_remain_unchanged(self):
+        payload = b'first\nsecond\r\nprogress\rnext\n'
+        rendered, _ = self.forward(payload, termios.OPOST | termios.ONLCR)
+        self.assertEqual(rendered, payload)
+        rendered, attributes = self.forward(payload, tty=False)
+        self.assertEqual(rendered, payload)
+        attributes.assert_not_called()
+
+    def test_crlf_is_preserved_across_forwarding_calls(self):
+        output = Mock(buffer=io.BytesIO())
+        output.isatty.return_value = True
+        with (patch.object(self.module.sys, 'stdout', output),
+              patch.object(termios, 'tcgetattr', return_value=[0, 0, 0, 0, 0, 0, []])):
+            previous_cr = self.module.forward_output(io.BytesIO(b'first\r'))
+            self.module.forward_output(io.BytesIO(b'\nsecond\n'), previous_cr)
+        self.assertEqual(output.buffer.getvalue(), b'first\r\nsecond\r\n')
 
 
 class LogLevelTests(unittest.TestCase):

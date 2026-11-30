@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import uuid
 from pathlib import Path
@@ -462,6 +463,7 @@ class Controller:
     def dhcp(self, record, release=False):
         directory = self.dhcp_files(record)
         pid_file = directory / 'client.pid'
+        args = []
         if pid_file.exists():
             value = pid_file.read_text().strip()
             require(bool(re.fullmatch(r'[1-9][0-9]{0,9}', value)), 'invalid dedicated DHCP PID file')
@@ -473,6 +475,13 @@ class Controller:
                         and '-lf' in args and args[args.index('-lf') + 1] == str(directory / 'client.leases'),
                         'DHCP PID belongs to a different process; refusing to signal it')
                 require(release, 'dedicated DHCP process is already running; wait for its lease or delete explicitly')
+        if release and self.owned_link(record, self.links()) is None:
+            # A vanished interface cannot send DHCPRELEASE. Finish stale-state
+            # cleanup only when no live client remains; never signal a reused
+            # PID or silently orphan a client whose PID file disappeared.
+            require(not args and not dhcp_processes(record['name']),
+                    'DHCP client still running without an owned interface; inspect before deleting')
+            return
         extra = []
         if 'adoption' in record:
             extra = ['-e', f"HERDR_EXPOSURE_EXPECT_ADDRESS={record['address']}",
@@ -837,9 +846,14 @@ class Controller:
             return
         link = self.owned_link(record, links)
         current = self.owned_forward(record)
-        require(self.confirm(f"Delete {name}: {record['address']} -> recorded target {record['target']}, ports {record['ports']}, "
-                             f"on {record['project']}/{record['network']}? Active forward: {json.dumps(current, sort_keys=True)}. "
-                             'Release its lease and remove its macvlan?'),
+        forward_summary = json.dumps(current, indent=2, sort_keys=True) if current is not None else 'none (already absent)'
+        require(self.confirm(f"Delete exposure: {name}\n\n"
+                             f"External IPv4:   {record['address']}\n"
+                             f"Recorded target: {record['target']}\n"
+                             f"Ports:           {record['ports']}\n"
+                             f"Incus network:   {record['project']}/{record['network']}\n"
+                             f"Active forward:  {forward_summary}\n\n"
+                             'Release its lease and remove its owned macvlan and exposure state?'),
                 'cancelled; no changes made')
         self.owned_link(record, self.links())
         require(self.owned_forward(record) == current, 'forward changed during confirmation')
@@ -916,12 +930,19 @@ class Controller:
 
 
 def confirm_tty(message):
-    print(message, flush=True)
     try:
-        # A buffered r+ stream requires seeking, which a controlling TTY cannot
-        # provide. Separate read/write handles work without weakening confirmation.
+        # Write details and prompt to the same TTY: stdout may be captured by
+        # the action runner and displayed later, after the operator's response.
+        # Separate handles avoid the seek required by a buffered r+ stream.
         with open('/dev/tty', 'w') as output, open('/dev/tty') as input_tty:
-            output.write('Type yes to confirm (anything else cancels): ')
+            try:
+                columns = os.get_terminal_size(output.fileno()).columns or 80
+                width = max(20, min(100, columns - 2))
+            except OSError:
+                width = 78
+            details = '\n'.join(textwrap.fill(line, width=width, break_long_words=False,
+                                               break_on_hyphens=False) for line in message.splitlines())
+            output.write(f'\n{details}\n\nType yes to confirm (anything else cancels):\n> ')
             output.flush()
             return input_tty.readline().strip() == 'yes'
     except OSError:
@@ -988,7 +1009,10 @@ def main():
                 if action != 'create' and 'name' in args:
                     args['name'] = ctl.resolve_name(args['name'], missing_ok=action == 'delete')
                 result = None if args.get('name') is None else getattr(ctl, action)(**args)
-        print(json.dumps(result, indent=2, sort_keys=True))
+        if action == 'delete':
+            print('Deletion complete.')
+        else:
+            print(json.dumps(result, indent=2, sort_keys=True))
     except (ExposureError, ProxyError, ValueError, KeyError, TypeError, OSError) as exc:
         print(f'Error: {exc}. State retained where applicable; inspect status before retrying.', file=sys.stderr)
         return 1

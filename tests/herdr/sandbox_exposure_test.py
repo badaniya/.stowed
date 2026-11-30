@@ -3,6 +3,7 @@
 import contextlib
 import copy
 import importlib.util
+import io
 import json
 import os
 import pty
@@ -115,6 +116,9 @@ class ExposureTests(unittest.TestCase):
         preflight = mock.patch.object(self.mod, 'check_dhcp_apparmor')
         self.preflight = preflight.start()
         self.addCleanup(preflight.stop)
+        clients = mock.patch.object(self.mod, 'dhcp_processes', return_value=[])
+        clients.start()
+        self.addCleanup(clients.stop)
 
     def confirm(self, message):
         self.prompts.append(message)
@@ -346,6 +350,45 @@ class ExposureTests(unittest.TestCase):
         self.ctl.delete('agtsbxfwd1')
         self.assertEqual([], self.host.forwards)
 
+    def test_delete_missing_interface_with_stale_dhcp_pid_skips_release(self):
+        self.create()
+        del self.host.links['agtsbxfwd1']
+        directory = self.ctl.root / 'agtsbxfwd1.dhcp'
+        pid_file = directory / 'client.pid'
+        pid_file.write_text('12345\n')
+        pid_file.chmod(0o600)
+        self.host.calls.clear()
+        self.host.fail = lambda a: a[0] == 'dhclient' and '-r' in a
+        with (mock.patch.object(self.mod, 'process_command', return_value=[]),
+              mock.patch.object(self.mod, 'dhcp_processes', return_value=[])):
+            self.ctl.delete('agtsbxfwd1')
+        self.assertEqual([], self.host.forwards)
+        self.assertFalse(directory.exists())
+        self.assertFalse((self.ctl.root / 'agtsbxfwd1.json').exists())
+        self.assertFalse(any(c[0][0] == 'dhclient' for c in self.host.calls))
+        self.ctl.delete('agtsbxfwd1')
+
+    def test_missing_interface_does_not_skip_live_or_unrecorded_dhcp_client(self):
+        self.create()
+        del self.host.links['agtsbxfwd1']
+        self.host.calls.clear()
+        with (mock.patch.object(self.mod, 'dhcp_processes', return_value=[{'pid': 12345}]),
+              self.assertRaisesRegex(self.mod.ExposureError, 'DHCP.*running')):
+            self.ctl.delete('agtsbxfwd1')
+        self.assertTrue((self.ctl.root / 'agtsbxfwd1.json').exists())
+        self.assertFalse(any(c[0][0] == 'dhclient' for c in self.host.calls))
+
+    def test_missing_interface_still_rejects_reused_dhcp_pid(self):
+        self.create()
+        del self.host.links['agtsbxfwd1']
+        path = self.ctl.root / 'agtsbxfwd1.dhcp/client.pid'
+        path.write_text('12345\n')
+        path.chmod(0o600)
+        with (mock.patch.object(self.mod, 'process_command', return_value=['unrelated-service']),
+              self.assertRaisesRegex(self.mod.ExposureError, 'PID.*different process')):
+            self.ctl.delete('agtsbxfwd1')
+        self.assertTrue(path.exists())
+
     def test_reused_interface_blocks_delete_even_with_owned_record(self):
         self.create()
         self.host.links['agtsbxfwd1']['ifalias'] = 'someone else'
@@ -439,10 +482,43 @@ class ExposureTests(unittest.TestCase):
         with mock.patch('builtins.open', side_effect=OSError('no tty')):
             self.assertFalse(self.mod.confirm_tty('test confirmation'))
 
+    def test_confirmation_details_and_input_use_tty_not_captured_stdout(self):
+        message = 'Delete exposure: ' + 'resource details ' * 14
+        opener = mock.mock_open(read_data='yes\n')
+        with (mock.patch('builtins.open', opener),
+              mock.patch.object(self.mod.os, 'get_terminal_size', return_value=os.terminal_size((60, 24))),
+              contextlib.redirect_stdout(io.StringIO()) as captured):
+            self.assertTrue(self.mod.confirm_tty(message))
+        rendered = ''.join(call.args[0] for call in opener().write.call_args_list)
+        self.assertIn('Delete exposure:', rendered)
+        self.assertLess(rendered.index('Delete exposure:'), rendered.index('Type yes to confirm'))
+        self.assertTrue(rendered.endswith('\n> '))
+        self.assertTrue(all(len(line) <= 60 for line in rendered.splitlines()))
+        self.assertEqual(captured.getvalue(), '')
+
+    def test_confirmation_rejects_non_yes_and_eof(self):
+        for response in ('no\n', '\n', ''):
+            with (self.subTest(response=response), mock.patch('builtins.open', mock.mock_open(read_data=response)),
+                  mock.patch.object(self.mod.os, 'get_terminal_size', return_value=os.terminal_size((80, 24)))):
+                self.assertFalse(self.mod.confirm_tty('Delete exposure'))
+
+    def test_successful_cli_delete_prints_status_instead_of_json_null(self):
+        with (mock.patch.object(self.mod, 'Controller') as controller,
+              mock.patch.object(self.mod.os, 'geteuid', return_value=0),
+              mock.patch.object(sys, 'argv', [str(SOURCE), 'delete', 'agtsbxfwd1']),
+              contextlib.redirect_stdout(io.StringIO()) as output):
+            controller.return_value.resolve_name.return_value = 'agtsbxfwd1'
+            controller.return_value.delete.return_value = None
+            self.assertEqual(self.mod.main(), 0)
+        self.assertNotIn('null', output.getvalue())
+        self.assertIn('Deletion complete', output.getvalue())
+
     def test_confirmation_accepts_yes_on_a_real_controlling_tty(self):
         pid, fd = pty.fork()
         if pid == 0:
-            os._exit(0 if self.mod.confirm_tty('PTY confirmation check') else 1)
+            with open(os.devnull, 'w') as capture, contextlib.redirect_stdout(capture):
+                accepted = self.mod.confirm_tty('PTY confirmation check')
+            os._exit(0 if accepted else 1)
         status = None
         output = b''
         try:
@@ -454,6 +530,8 @@ class ExposureTests(unittest.TestCase):
                     except OSError:
                         break
             self.assertIn(b'Type yes to confirm', output, output.decode(errors='replace'))
+            self.assertIn(b'PTY confirmation check', output)
+            self.assertLess(output.index(b'PTY confirmation check'), output.index(b'Type yes to confirm'))
             os.write(fd, b'yes\n')
             while time.monotonic() < deadline:
                 exited, status = os.waitpid(pid, os.WNOHANG)

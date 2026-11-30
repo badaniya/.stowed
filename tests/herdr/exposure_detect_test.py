@@ -85,7 +85,7 @@ class DetectTests(unittest.TestCase):
             ctl.owned_link = lambda record, links: {'owned': True}
             ctl.addresses = lambda name: ['192.0.2.11'] if name.startswith('agts') else ['192.0.2.10']
             def dhcp(record, release=False):
-                (Path(directory) / (record['name'] + '.dhcp')).mkdir(exist_ok=True)
+                (Path(directory) / (record['name'] + '.dhcp')).mkdir(mode=0o700, exist_ok=True)
                 calls.append(['dhcp-release' if release else 'dhcp-acquire'])
             ctl.dhcp = dhcp
             result = ctl.probe('agtsbxfwd0', 'uplink', 'agentbr0', 'default', '203.0.113.10')

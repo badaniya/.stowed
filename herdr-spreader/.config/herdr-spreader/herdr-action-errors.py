@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import termios
 import textwrap
 import time
 from contextlib import suppress
@@ -326,6 +327,7 @@ def run_action(name, command, bootstrap_scope=None):
     fd, log = create_log()
     # Use a regular file, not a pipe: detached descendants must not keep the
     # launcher waiting forever after its immediate action exits.
+    previous_cr = False
     with os.fdopen(fd, 'wb') as capture, log.open('rb') as reader:
         try:
             process = subprocess.Popen(command, stdout=capture, stderr=subprocess.STDOUT, env=env)
@@ -336,7 +338,7 @@ def run_action(name, command, bootstrap_scope=None):
         else:
             try:
                 while process.poll() is None:
-                    forward_output(reader)
+                    previous_cr = forward_output(reader, previous_cr)
                     time.sleep(0.03)
                 status = exit_status(process.wait())
             except KeyboardInterrupt:
@@ -347,7 +349,7 @@ def run_action(name, command, bootstrap_scope=None):
                     process.kill()
                     process.wait()
                 status = 130
-        forward_output(reader)
+        forward_output(reader, previous_cr)
     if status == 0:
         log.unlink()
         return 0
@@ -380,13 +382,25 @@ def finish_failure(log, name, status):
         warn(f'could not report failure: {error}; log: {log}')
 
 
-def forward_output(reader):
+def forward_output(reader, previous_cr=False):
+    # sudo's PTY can disable output processing on our shared terminal while
+    # its child runs. Plain LF then moves down without returning to column 0.
+    # Fix terminal display only: captured logs and redirected output stay raw.
+    translate = False
+    if sys.stdout.isatty():
+        with suppress(OSError, ValueError):
+            flags = termios.tcgetattr(sys.stdout.fileno())[1]
+            translate = not (flags & termios.OPOST and flags & termios.ONLCR)
     while chunk := reader.read(65536):
+        prefix = b'\r' if previous_cr else b''
+        previous_cr = chunk.endswith(b'\r')
+        rendered = re.sub(rb'(?<!\r)\n', b'\r\n', prefix + chunk)[len(prefix):] if translate else chunk
         try:
-            sys.stdout.buffer.write(chunk)
+            sys.stdout.buffer.write(rendered)
             sys.stdout.buffer.flush()
         except BrokenPipeError:
-            return
+            return previous_cr
+    return previous_cr
 
 
 def read_failure(log):
