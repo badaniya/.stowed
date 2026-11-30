@@ -44,8 +44,9 @@ def prepare_session(home, ticket, pane, commands, startup=False):
         raise ValueError('Invalid pane session identity')
     if startup and pane not in ('monitor', 'lazydocker'):
         raise ValueError('Service setup/build/start seeds must not run automatically')
-    if not 1 <= len(commands) <= 3:
-        raise ValueError('Expected one to three pane history commands')
+    limit = 4 if pane == 'app' else 3
+    if not 1 <= len(commands) <= limit:
+        raise ValueError('Invalid number of pane history commands')
     for command in commands:
         if (not isinstance(command, str) or not command or len(command) > 8192
                 or any(c in command for c in '\x00\r\n')

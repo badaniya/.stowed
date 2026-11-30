@@ -56,6 +56,23 @@ class PaneHistoryTests(unittest.TestCase):
             self.assertIn('make build-tagging', result.stdout)
             self.assertIn('make start-tagging', result.stdout)
 
+    def test_four_app_seeds_recall_print_sessions_first_without_running_make(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            commands = ['make start-infra', 'make build-services', 'make start-services', 'make print-sessions']
+            module = self.module()
+            dotdir = module.prepare_session(home, 'abc-12', 'app', commands, False)
+            rc = (dotdir / '.zshrc').read_text()
+            result = subprocess.run(['zsh', '-dfi', '-c', 'make(){ print UNEXPECTED_EXECUTION; }; source "$1"; fc -l -1', 'zsh', str(dotdir / '.zshrc')],
+                                    env=dict(os.environ, HOME=str(home)), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('make print-sessions', result.stdout)
+            self.assertNotIn('UNEXPECTED_EXECUTION', result.stdout)
+            self.assertNotIn('zsh -c', rc)
+            self.assertLess(rc.index('make start-services'), rc.index('make print-sessions'))
+            with self.assertRaises(ValueError):
+                module.prepare_session(home, 'abc-12', 'app', commands + ['extra'], False)
+
     def test_app_seed_list_and_monitor_have_separate_contexts(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

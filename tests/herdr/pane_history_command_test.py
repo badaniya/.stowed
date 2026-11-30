@@ -87,6 +87,13 @@ class HostPaneHistoryTests(unittest.TestCase):
             with patch.dict(os.environ, {'HOME': directory, 'MONOREPO_MONITOR_COMMAND': ''}):
                 self.assertEqual(module.private_work('MONOREPO_MONITOR_COMMAND'), command)
 
+    def test_app_print_sessions_is_the_newest_seed_without_startup(self):
+        import shlex
+        args = shlex.split(self.module().guest_command('abc-12', 'app', Path('/workspace')))
+        seeds = [args[i + 1] for i, value in enumerate(args) if value == '--history']
+        self.assertEqual(seeds, ['make start-infra', 'make build-services', 'make start-services', 'make print-sessions'])
+        self.assertNotIn('--startup', args)
+
     def test_credentials_are_rejected_before_host_history_generation(self):
         module = self.module()
         with self.assertRaises(ValueError):

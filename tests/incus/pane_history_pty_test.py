@@ -97,7 +97,7 @@ class PaneHistoryPTYTests(unittest.TestCase):
         self.exercise('platform', ['make build-tagging', 'make start-tagging'])
 
     def test_app(self):
-        self.exercise('app', ['make start-infra', 'make build-services', 'make start-services'])
+        self.exercise('app', ['make start-infra', 'make build-services', 'make start-services', 'make print-sessions'])
 
     def test_lazydocker_returns_to_guest_shell(self):
         self.exercise('lazydocker', ['lazydocker'], True)

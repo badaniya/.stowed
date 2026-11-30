@@ -9,7 +9,7 @@ SEEDS = {
     'lazydocker': ('lazydocker',),
     'db': ('make setup-config-db',),
     'platform': ('make build-tagging', 'make start-tagging'),
-    'app': ('make start-infra', 'make build-services', 'make start-services'),
+    'app': ('make start-infra', 'make build-services', 'make start-services', 'make print-sessions'),
 }
 
 
