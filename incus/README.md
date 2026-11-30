@@ -172,6 +172,37 @@ its own working directory, and a failed stage prevents later stages from running
 Startup still uses one guest hook invocation and honors the
 `LABCTL_MONO_STAGE_*_COMMAND` overrides used by `labctl stage`.
 
+### Sandbox Kafka listener overrides
+
+Herdr sandbox bootstrap installs `/usr/local/bin/labctl-kafka-infra` alongside
+`labctl-pane-shell`. A private infrastructure hook can run it from its development
+directory instead of invoking `make start-infra` directly:
+
+```sh
+python3 /usr/local/bin/labctl-kafka-infra \
+  --development <development-directory> --host-ip <sandbox-ip>
+```
+
+Pass the current sandbox IPv4 address from the rendered private environment,
+not the controller's address. The same helper works for local and SSH-hosted
+sandboxes. Existing guests need the public helpers installed before adopting
+this hook; the shared `install-pane-shell.py --project <project> --instance
+<instance>` installer handles both and preserves independently installed files.
+
+The helper leaves application worktrees unchanged. It creates private runtime
+Compose/Make files, overrides Make's legacy `HOST_IP` detection, advertises Kafka's
+internal listener as `kafka:9093`, and uses that listener for topic initialization.
+It waits for broker health and propagates topic-init failure to the infrastructure
+stage. It preserves the `kafka` Compose project and named volumes; it never runs
+`compose down -v`. Normal infrastructure targets can still recreate the emulator
+and its external broker. PostgreSQL/Redis behavior is unchanged.
+
+Use `--prepare-only` to generate overrides without starting containers. The
+`--target start-kafka` and `--target start-xiqemu-kafka` options allow targeted
+recovery without rerunning the database or application stages. Generated files
+remain under the guest user's private runtime state for diagnosis; no private
+configuration or credentials should be committed.
+
 Monorepo shutdown stops the application stack and then tagging using monorepo
 paths. Its default health hook checks Docker daemon availability only, not
 application readiness. Optional private `LABCTL_MONO_STACK_UP_COMMAND`,

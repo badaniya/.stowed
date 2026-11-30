@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install only the public pane shell helper in a named Incus/LXC guest."""
+"""Install the public pane and Kafka infrastructure helpers in a named Incus/LXC guest."""
 import argparse
 import hashlib
 import re
@@ -8,10 +8,12 @@ import subprocess
 from pathlib import Path
 
 
-def ensure_helper(project, instance):
+def ensure_helper(project, instance, name='pane-shell'):
+    if name not in ('pane-shell', 'kafka-infra'):
+        raise ValueError('Invalid helper name')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', project) or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', instance):
         raise ValueError('Invalid guest identity')
-    source = Path(__file__).resolve().parents[3] / 'incus/.local/share/labctl/pane-shell.py'
+    source = Path(__file__).resolve().parents[3] / ('incus/.local/share/labctl/' + name + '.py')
     payload = source.read_bytes()
     digest = hashlib.sha256(payload).hexdigest()
     code = '''from pathlib import Path
@@ -32,7 +34,7 @@ for path,content,mode in [(p,data,0o755),(receipt,(DIGEST+'\\n').encode(),0o644)
   os.chmod(name,mode);os.replace(name,path)
  finally:
   if os.path.exists(name):os.unlink(name)
-'''.replace('DIGEST', repr(digest))
+'''.replace('DIGEST', repr(digest)).replace('pane-shell', name)
     command = shlex.join(['incus', '--project', project, 'exec', instance, '--', 'python3', '-c', code])
     result = subprocess.run(['sg', 'incus-admin', '-c', command], input=payload, capture_output=True)
     if result.returncode:
@@ -46,6 +48,7 @@ def main():
     args = parser.parse_args()
     try:
         ensure_helper(args.project, args.instance)
+        ensure_helper(args.project, args.instance, 'kafka-infra')
     except (OSError, ValueError, RuntimeError):
         parser.exit(1, 'Guest pane helper unavailable; no attachment submitted.\n')
 
