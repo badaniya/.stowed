@@ -301,6 +301,12 @@ pane_history_setup_command() {
 		--ticket "$ticket" --pane "$1" --state "$state_dir" --command "$2"
 }
 
+# Publish on the same host as this coordinator and its panes. Only the short
+# source invocation crosses the PTY; sourcing preserves zsh functions/history.
+publish_pane_command() {
+	printf '%s\n' "$2" | python3 "${spreader_dir}/pane-launch.py" --state "$state_dir" --pane "$1"
+}
+
 bootstrap_ready_command() {
 	local command
 	# A failed bootstrap intentionally opens a local debug shell without
@@ -424,11 +430,18 @@ create_workspace() {
 	db_dir=$(private_env MONOREPO_DB_DIR) || return 1
 	platform_dir=$(private_env MONOREPO_PLATFORM_DIR) || return 1
 	app_dir=$(private_env MONOREPO_APP_DIR) || return 1
-	monitor=$(monitor_command)
+	monitor=$(monitor_command) || return 1
 	lazydocker=$(ready_guest_command lazydocker "$(pane_session_command lazydocker "$mono_dir")") || return 1
-	db=$(stage_pane_command db db "${mono_dir}/${db_dir}" db)
-	platform=$(stage_pane_command platform platform-start "${mono_dir}/${platform_dir}" platform-build platform-start)
-	app=$(stage_pane_command app app-services "${mono_dir}/${app_dir}" app-build app-infra app-services)
+	db=$(stage_pane_command db db "${mono_dir}/${db_dir}" db) || return 1
+	platform=$(stage_pane_command platform platform-start "${mono_dir}/${platform_dir}" platform-build platform-start) || return 1
+	app=$(stage_pane_command app app-services "${mono_dir}/${app_dir}" app-build app-infra app-services) || return 1
+	# Publish every body before submitting any Build startup command. Never
+	# fall back to inline input if publication fails (canonical input is 4095B).
+	monitor=$(publish_pane_command monitor "$monitor") || return 1
+	lazydocker=$(publish_pane_command lazydocker "$lazydocker") || return 1
+	db=$(publish_pane_command db "$db") || return 1
+	platform=$(publish_pane_command platform "$platform") || return 1
+	app=$(publish_pane_command app "$app") || return 1
 
 	herdr pane rename "$build_pane_id" Monitor
 	printf '%s\n' "$build_pane_id" >"$monitor_pane_file"
