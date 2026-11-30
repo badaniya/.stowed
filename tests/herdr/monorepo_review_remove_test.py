@@ -26,8 +26,9 @@ class ReviewMonoRemoveTests(unittest.TestCase):
                         PATH=f'{self.bin}:{os.environ["PATH"]}', WS_ROOT=str(self.workspace),
                         WS_OWNER='tester', TEST_LOG=str(self.log),
                         GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=str(self.home / '.gitconfig'))
-        for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'):
-            self.env.pop(key, None)
+        for key in list(self.env):
+            if key.startswith('HERDR_') or key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'):
+                self.env.pop(key, None)
         self.bin.mkdir()
         (self.home / '.local/bin').mkdir(parents=True)
         self.bare.parent.mkdir(parents=True)
@@ -123,6 +124,59 @@ fi
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(self.log.read_text(), '')
                 self.assertTrue(self.project.exists())
+
+    def test_wrong_review_action_reports_non_review_target_without_destroy(self):
+        self.git('-C', str(self.bare), 'worktree', 'remove', '--force', str(self.project))
+        non_review = self.workspace / 'JIRA-12345'
+        self.git('-C', str(self.bare), 'worktree', 'add', '-q', '--detach', str(non_review), 'main')
+        self.command(self.bin / 'herdr', '''
+if [[ $1 == workspace && $2 == list ]]; then
+  printf '%s\\n' '{"result":{"workspaces":[{"label":"JIRA-12345 - Ordinary","workspace_id":"wOrdinary"}]}}'
+else
+  printf 'MUTATION %s\\n' "$*" >>"$TEST_LOG"
+  exit 1
+fi
+''')
+        self.key = 'JIRA-12345'
+        result = self.remove()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('no review sandbox/worktree/workspace found', result.stderr.lower())
+        self.assertIn('Delete MONOREPO-WORKTREE', result.stderr)
+        self.assertNotIn('labctl destroy', self.log.read_text())
+        self.assertNotIn('MUTATION', self.log.read_text())
+        self.assertTrue((non_review / '.git').is_file())
+
+    def test_absent_review_is_an_error_even_when_worktrees_kept(self):
+        self.git('-C', str(self.bare), 'worktree', 'remove', '--force', str(self.project))
+        self.command(self.bin / 'herdr', "printf '%s\\n' '{\"result\":{\"workspaces\":[]}}'\n")
+        result = self.remove('--keep-worktrees')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('no review sandbox/worktree/workspace found', result.stderr.lower())
+        self.assertNotIn('labctl destroy', self.log.read_text())
+
+    def test_registry_only_review_can_be_cleaned_but_destroyed_record_is_absent(self):
+        import json
+        self.git('-C', str(self.bare), 'worktree', 'remove', '--force', str(self.project))
+        self.command(self.bin / 'herdr', "printf '%s\\n' '{\"result\":{\"workspaces\":[]}}'\n")
+        registry = self.root / 'state/labctl/sandboxes.json'
+        registry.parent.mkdir()
+        for status, expected_success in [('destroyed', False), ('created', True)]:
+            registry.write_text(json.dumps({'schema_version': 1, 'sandboxes': {self.key.lower(): {'status': status}}}))
+            self.log.write_text('')
+            result = self.remove('--keep-worktrees')
+            self.assertEqual(result.returncode == 0, expected_success, result.stderr)
+            self.assertEqual('labctl destroy' in self.log.read_text(), expected_success)
+
+    def test_absent_review_failure_is_recorded_by_action_error_wrapper(self):
+        self.git('-C', str(self.bare), 'worktree', 'remove', '--force', str(self.project))
+        self.command(self.bin / 'herdr', "printf '%s\\n' '{\"result\":{\"workspaces\":[]}}'\n")
+        result = subprocess.run(['bash', str(SCRIPT.with_name('monorepo-review-sandbox-remove-notify.sh')), self.key],
+                                env=self.env, capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        logs = list((self.root / 'state/herdr/action-errors').glob('*.log'))
+        self.assertTrue(logs)
+        self.assertTrue(any('No review sandbox/worktree/workspace found' in p.read_text() for p in logs))
+        self.assertNotIn('labctl destroy', self.log.read_text())
 
     def test_registered_worktree_cleanup_preserves_pr_branch(self):
         result = self.remove()

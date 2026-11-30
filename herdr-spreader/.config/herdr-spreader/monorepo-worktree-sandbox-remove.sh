@@ -24,6 +24,11 @@ else
 fi
 
 ticket=${args[0]:-}
+if [[ $ticket == REVIEW-* ]]; then
+	printf '%s\n' 'Error: review identities cannot be deleted with the normal workspace action.' \
+		'Use Agent Sandbox Workspace: Delete MONOREPO-REVIEW.' 'Nothing was deleted.' >&2
+	exit 1
+fi
 # Preserve side-by-side multirepo aliases as distinct sandbox/worktree identities.
 [[ $ticket =~ ^[A-Z][A-Z0-9]+-[0-9]+$ || (-n $multirepo_prefix && $ticket =~ ^${multirepo_prefix}-[0-9]+-MONO$) ]] || {
 	echo "Error: ticket must use a Jira key such as ABC-123, or a <multirepo-prefix>-123-MONO alias" >&2
@@ -50,6 +55,33 @@ labctl="${HOME}/.local/bin/labctl"
 	echo "Error: labctl is unavailable at ${labctl}; stow the incus package first" >&2
 	exit 1
 }
+
+# Require an exact ordinary target before destruction. A REVIEW-<ticket>
+# resource is never evidence for <ticket>, even when the form accepts Jira keys.
+if [[ ! -e $project_root ]]; then
+	active_normal=false
+	registry="${XDG_STATE_HOME:-$HOME/.local/state}/labctl/sandboxes.json"
+	if [[ -e $registry || -L $registry ]]; then
+		[[ -f $registry ]] && jq -e '.schema_version == 1 and (.sandboxes | type == "object")' "$registry" >/dev/null || {
+			printf '%s\n' 'Error: sandbox registry invalid or unavailable. Nothing was deleted.' >&2
+			exit 1
+		}
+		if jq -e --arg key "${ticket,,}" '.sandboxes[$key] | type == "object" and .status != "destroyed"' "$registry" >/dev/null; then
+			active_normal=true
+		fi
+	fi
+	if [[ $active_normal != true ]]; then
+		# An exact workspace can survive loss of its sandbox/worktree registration.
+		workspace_ids=$(herdr workspace list | jq -er --arg ticket "$ticket" \
+			'.result.workspaces | if type != "array" then error("invalid workspace inventory") else . end | [ .[] | select(.label == $ticket or (.label | startswith($ticket + " "))) | .workspace_id ] | join("\n")')
+		if [[ -z $workspace_ids ]]; then
+			printf 'Error: No normal sandbox/worktree/workspace found for %s.\n' "$ticket" >&2
+			printf '%s\n' 'For a review workspace, use:' \
+				'  Agent Sandbox Workspace: Delete MONOREPO-REVIEW' 'Nothing was deleted.' >&2
+			exit 1
+		fi
+	fi
+fi
 
 # Layout: the ticket root is itself the worktree, or (multirepo) a plain parent.
 if [[ -f ${project_root}/.git ]]; then

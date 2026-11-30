@@ -53,6 +53,25 @@ if [[ $keep == false && -e $project ]]; then
 fi
 workspace_ids=$(herdr workspace list | jq -r --arg key "$key" \
   '.result.workspaces[] | select(.label == $key or (.label | startswith($key + " "))) | .workspace_id')
+# A nonexistent review target must not look like a successful deletion of an
+# ordinary workspace. Never fall back from REVIEW-<ticket> to <ticket>.
+if [[ ! -e $project && -z $workspace_ids ]]; then
+  registry="${XDG_STATE_HOME:-$HOME/.local/state}/labctl/sandboxes.json"
+  active_review=false
+  if [[ -e $registry || -L $registry ]]; then
+    [[ -f $registry ]] || error 'sandbox registry unavailable; no deletion attempted'
+    jq -e '.schema_version == 1 and (.sandboxes | type == "object")' "$registry" >/dev/null ||
+      error 'sandbox registry invalid; no deletion attempted'
+    if jq -e --arg key "${key,,}" '.sandboxes[$key] | type == "object" and .status != "destroyed"' "$registry" >/dev/null; then
+      active_review=true
+    fi
+  fi
+  [[ $active_review == true ]] ||
+    error "No review sandbox/worktree/workspace found for $key.
+For the non-review $ticket workspace, use:
+  Agent Sandbox Workspace: Delete MONOREPO-WORKTREE
+Nothing was deleted."
+fi
 printf -v command '%q %q %q %q' "$labctl" destroy "$key" --yes
 printf '→ Destroying review sandbox %s…\n' "$key"
 sg incus-admin -c "$command"
