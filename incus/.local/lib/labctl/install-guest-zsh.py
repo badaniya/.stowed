@@ -16,9 +16,31 @@ def render_starship(source: str) -> str:
     output = []
     section = ''
     found = set()
+    global_format = False
+    container_header = None
+    container_found = set()
+    container_values = {
+        'format': "format = 'via [$symbol Incus]($style) '\n",
+        'symbol': 'symbol = "󰆧"\n',
+        'style': 'style = "bold maroon"\n',
+    }
     for line in source.splitlines(keepends=True):
         if line.startswith('['):
             section = line.strip()
+            if section == '[container]':
+                container_header = len(output)
+        if not section and re.match(r'^format\s*=', line):
+            if global_format:
+                raise ValueError('Duplicate Starship prompt format')
+            global_format = True
+            line = 'format = "$directory$fill$all$container${custom.datetime}$line_break$character"\n'
+        container_match = re.match(r'^(format|symbol|style)\s*=', line)
+        if section == '[container]' and container_match:
+            key = container_match.group(1)
+            if key in container_found:
+                raise ValueError('Duplicate Starship container setting')
+            container_found.add(key)
+            line = container_values[key]
         match = re.match(r'^(success_symbol|error_symbol|vimcmd_symbol)\s*=', line)
         if section == '[character]' and match:
             key = match.group(1)
@@ -27,8 +49,13 @@ def render_starship(source: str) -> str:
             found.add(key)
             line = key + ' = "' + settings[key] + '"\n'
         output.append(line)
-    if found != set(settings):
-        raise ValueError('Expected declared Starship character settings')
+    if found != set(settings) or not global_format:
+        raise ValueError('Expected declared Starship character settings and prompt format')
+    missing = ''.join(value for key, value in container_values.items() if key not in container_found)
+    if container_header is None:
+        output.append('\n[container]\n' + missing)
+    elif missing:
+        output.insert(container_header + 1, missing)
     return ''.join(output)
 
 

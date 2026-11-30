@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import tomllib
+
 ROOT = Path(__file__).resolve().parents[2]
 INSTALLER = ROOT / 'incus/.local/lib/labctl/install-guest-zsh.py'
 PAYLOAD = ROOT / 'incus/.local/share/labctl/zsh'
@@ -26,9 +28,34 @@ class GuestZshTests(unittest.TestCase):
         self.assertIn('vimcmd_symbol = "[❮](rosewater)"', output)
         for emoji in ['🤞', '🫵', '💪']:
             self.assertNotIn(emoji, output)
-        self.assertIn('format = "$directory$fill$all"', output)
+        self.assertIn('format = "$directory$fill$all$container${custom.datetime}$line_break$character"', output)
+        container = tomllib.loads(output)['container']
+        self.assertEqual(container['format'], 'via [$symbol Incus]($style) ')
+        self.assertEqual(container['symbol'], '󰆧')
+        self.assertEqual(container['style'], 'bold maroon')
         self.assertIn('[custom.datetime]', output)
         self.assertEqual(STARSHIP.read_text(), source)
+
+    def test_prompt_layout_preserves_other_host_modules(self):
+        source = tomllib.loads(STARSHIP.read_text())
+        output = tomllib.loads(self.module().render_starship(STARSHIP.read_text()))
+        source.pop('format')
+        output.pop('format')
+        output.pop('container')
+        for key in ['success_symbol', 'error_symbol', 'vimcmd_symbol']:
+            source['character'].pop(key)
+            output['character'].pop(key)
+        self.assertEqual(source, output)
+
+    def test_container_override_is_idempotent(self):
+        source = STARSHIP.read_text() + '\n[container]\nsymbol = "old"\nstyle = "blue"\n'
+        module = self.module()
+        output = module.render_starship(source)
+        self.assertEqual(module.render_starship(output), output)
+        container = tomllib.loads(output)['container']
+        self.assertEqual(container['symbol'], '󰆧')
+        self.assertEqual(container['style'], 'bold maroon')
+        self.assertEqual(container['format'], 'via [$symbol Incus]($style) ')
 
     def test_additive_install_and_repeat(self):
         with tempfile.TemporaryDirectory() as directory:
