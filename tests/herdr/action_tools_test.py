@@ -25,6 +25,49 @@ class ActionToolTests(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.engine = self.module.ActionTooling(home=self.home, env={'PATH': '/usr/bin', 'GH_TOKEN': 'fixture-token'}, root=ROOT)
 
+    def test_runnable_pi_with_config_drift_restores_links_without_reinstall(self):
+        self.engine.manifest['scopes']['pi-workspace']['state'] = []
+        directory = self.home / '.pi/agent'
+        directory.mkdir(parents=True)
+        (directory / 'settings.json').write_text('{}')
+        with mock.patch.object(self.engine, 'requirements', return_value={'pi'}), \
+                mock.patch.object(self.engine.tooling, 'check', return_value=[{'tool': 'pi', 'ok': True}]), \
+                mock.patch.object(self.engine, 'install_missing') as install:
+            self.assertTrue(any(not r['ok'] for r in self.engine.check('pi-workspace') if r['tool'] == 'config:pi'))
+            self.engine.ensure('pi-workspace')
+            install.assert_not_called()
+        self.assertEqual((directory / 'settings.json').resolve(), (ROOT / 'pi/.pi/agent/settings.json').resolve())
+
+    def test_tuicr_config_drift_does_not_trigger_legacy_installer(self):
+        self.engine.manifest['scopes']['review']['state'] = []
+        with mock.patch.object(self.engine, 'requirements', return_value={'tuicr'}), \
+                mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/tuicr'), \
+                mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'tuicr 0.30.0')), \
+                mock.patch.object(self.engine, 'install_missing') as install:
+            self.engine.ensure('review')
+            install.assert_not_called()
+        self.assertTrue(self.engine.tooling.tuicr_config_ready())
+
+    def test_every_action_tool_has_an_explicit_config_classification(self):
+        for scope in self.engine.manifest['scopes']:
+            self.assertTrue(self.engine.requirements(scope) <= self.engine.configs.tools.keys())
+        for entry in self.engine.configs.tools.values():
+            for path in entry['files']:
+                self.assertNotIn('/auth.json', path)
+                self.assertNotIn('/install/', path)
+                self.assertNotIn('/sessions/', path)
+                self.assertNotIn('/node_modules/', path)
+                self.assertNotEqual(path, 'claude/.claude/settings.json')
+
+    def test_readonly_config_drift_does_not_mutate_or_launch(self):
+        with mock.patch.object(self.engine, 'requirements', return_value={'pi'}), \
+                mock.patch.object(self.engine.tooling, 'check', return_value=[{'tool': 'pi', 'ok': True}]), \
+                mock.patch.object(self.engine, 'install_missing') as install:
+            with self.assertRaises(RuntimeError):
+                self.engine.ensure('sandbox-menu')
+            install.assert_not_called()
+        self.assertFalse((self.home / '.pi').exists())
+
     def test_regular_sandbox_requires_claude_and_declared_installer(self):
         required = self.engine.requirements('sandbox-create')
         self.assertTrue({'claude', 'node', 'npm', 'jira-work'} <= required)

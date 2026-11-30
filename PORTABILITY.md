@@ -132,6 +132,23 @@ same contract. Missing declared user-level tools are installed and checked again
 before persistent workspaces, panes or sandboxes are created. Concurrent setup is
 serialized per user; cancellation does not queue a later action launch.
 
+Binary readiness alone is insufficient. `scripts/action-configs.json` explicitly
+lists public configuration leaves for each tool, including Pi settings/themes,
+Tuicr, gh-dash, Neovim, Tuxedo and shared Herdr/Spreader resources. Setup restores
+these leaves to their Stow-package sources even when the binary already works;
+conflicting regular files or leaf links are **replaced, not adopted or merged**.
+This authoritative policy can discard independent preferences at declared public
+paths. It does not create automatic backups. Checks report `config:<tool>` drift
+without writing; read-only actions never repair configuration.
+
+Only declared leaves are managed, with custom XDG paths and folded Stow links
+supported. Foreign parent links, directory-at-file conflicts and unavailable
+sources fail closed; whole directories are never replaced. Native installations,
+authentication, trust, sessions, package caches, private profiles and unlisted
+files remain untouched. Credential-bearing Claude `settings.json` remains native;
+its public base template, hooks and keybindings are managed separately. Tools
+with no action-managed public config have an explicit native/system exemption.
+
 ```sh
 # Local, read-only dependency/state check (no installs, credentials or network probes).
 python3 "$HOME/.stowed/scripts/action-tools.py" --scope review --check

@@ -51,6 +51,8 @@ class ActionTooling:
                     raise ValueError('Invalid scope requirements')
         self.tooling = load_module(self.root / 'scripts/review-tools.py').Tooling(self.home, env, self.root)
         self.tooling.execute = self.execute
+        self.configs = load_module(self.root / 'scripts/action-configs.py').Configs(
+            self.root, self.home, self.tooling.env)
 
     def execute(self, command, env=None, cwd=None):
         allowed = {'HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TERM', 'LANG', 'LC_ALL', 'TMPDIR',
@@ -106,7 +108,7 @@ class ActionTooling:
     def check(self, scope):
         tools = self.requirements(scope)
         managed = tools & (set(self.tooling.manifest['prerequisites']) | set(self.tooling.manifest['wrappers']) | {'pi', 'tuicr', 'gh-dash'})
-        rows = self.tooling.check(selected=managed)
+        rows = list(self.tooling.check(selected=managed))
         arguments = {'herdr': ['--version'], 'herdr-spreader': ['--help'], 'ssh': ['-V'], 'kubectl': ['version', '--client'],
                      'ip': ['-V'], 'dialog': ['--version'], 'jira': ['version'], 'claude': ['--version'],
                      'k9s': ['version'], 'lazydocker': ['--version'], 'docker': ['--version']}
@@ -127,6 +129,7 @@ class ActionTooling:
             state = load_module(self.root / 'scripts/bootstrap-local-state.py')
             for component in self.scope(scope)['state']:
                 rows.append({'tool': component, 'ok': state.check_state(component, self.root, self.home), 'detail': 'local bootstrap state'})
+        rows.extend(self.configs.check(tools))
         return rows
 
     @contextlib.contextmanager
@@ -286,9 +289,14 @@ class ActionTooling:
             return
         print('Preparing action scope: ' + scope, flush=True)
         with self.setup_lock():
-            rows = self.check(scope)
+            # Public configs are authoritative independently of binary health.
+            # Repair before installers (including legacy Tuicr checks), then again
+            # afterward in case a vendor installer generated an independent config.
+            self.configs.ensure(self.requirements(scope))
+            rows = [row for row in self.check(scope) if not row['tool'].startswith('config:')]
             if any(not row['ok'] for row in rows):
                 self.install_missing(scope, rows)
+            self.configs.ensure(self.requirements(scope))
             remaining = [row['tool'] for row in self.check(scope) if not row['ok']]
             if remaining:
                 raise RuntimeError('Setup incomplete or PATH conflict: ' + ', '.join(remaining))

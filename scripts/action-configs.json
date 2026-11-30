@@ -1,0 +1,351 @@
+{
+  "schema": 1,
+  "tools": {
+    "bash": {
+      "files": [],
+      "native": [
+        "System shell prerequisite; interactive/private shell profiles are not changed by action provisioning"
+      ]
+    },
+    "claude": {
+      "files": [
+        "claude/.claude/CLAUDE.md",
+        "claude/.claude/agents/codebase-memory-auditor.md",
+        "claude/.claude/agents/codebase-memory-scout.md",
+        "claude/.claude/agents/codebase-memory.md",
+        "claude/.claude/hooks/agent_tracing_hook.py",
+        "claude/.claude/hooks/cbm-code-discovery-gate",
+        "claude/.claude/hooks/cbm-session-reminder",
+        "claude/.claude/hooks/cbm-subagent-reminder",
+        "claude/.claude/hooks/herdr-agent-state.sh",
+        "claude/.claude/keybindings.json",
+        "claude/.claude/settings.base.json",
+        "claude/.claude/statusline-command.sh"
+      ],
+      "native": [
+        "settings.json can contain credential-bearing env; native auth, trust, sessions, skills are preserved"
+      ]
+    },
+    "curl": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "dialog": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "docker": {
+      "files": [],
+      "native": [
+        "Native credential-helper/auth configuration remains private"
+      ]
+    },
+    "gh": {
+      "files": [],
+      "native": [
+        "GitHub authentication/account configuration remains native/pass-scoped"
+      ]
+    },
+    "gh-dash": {
+      "files": [
+        "gh-dash/.config/gh-dash/config.yml"
+      ],
+      "native": [
+        "GitHub credentials stay native/pass-backed"
+      ]
+    },
+    "gh-work": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "git": {
+      "files": [],
+      "native": [
+        "Host identities, signing and credential configuration remain native"
+      ]
+    },
+    "gpg": {
+      "files": [],
+      "native": [
+        "Machine-bound keyring/unlock state remains native"
+      ]
+    },
+    "herdr": {
+      "files": [
+        "herdr/.config/herdr/config.toml",
+        "herdr/.config/herdr/plugins.txt",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/sandbox-attach.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/sandbox-control.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/sandbox-exposure.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-jira.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-monorepo-review-sandbox-remove.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-monorepo-review-sandbox.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-monorepo-worktree-sandbox-remove.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-monorepo-worktree-sandbox.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-multirepo-worktree-sandbox-remove.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-multirepo-worktree-sandbox.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-stowed.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-todo.toml",
+        "herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/ws-vault.toml",
+        "herdr/.config/herdr/plugins/config/ez-corp.space-usage/config.toml",
+        "herdr/.config/herdr/plugins/config/herdr-spreader/jira.yaml",
+        "herdr/.config/herdr/plugins/config/herdr-spreader/stowed.yaml",
+        "herdr/.config/herdr/plugins/config/herdr-spreader/vault.yaml",
+        "herdr/.config/herdr/plugins/config/hotchpotch.herdr-tiny-fingers/config.toml",
+        "herdr/.config/herdr/plugins/config/ntindle.herdr-resurrect/allowlist.txt",
+        "herdr/.config/herdr/plugins/config/ntindle.herdr-resurrect/settings.json",
+        "herdr/.config/herdr/plugins/config/official.browser/browser.json",
+        "herdr/.config/herdr/plugins/config/usagebar/config.toml"
+      ],
+      "native": [
+        "plugins.json enabled state and private overlays"
+      ]
+    },
+    "herdr-spreader": {
+      "files": [
+        "herdr-spreader/.config/herdr-spreader/action-bootstrap.sh",
+        "herdr-spreader/.config/herdr-spreader/agent-sandbox-attach.py",
+        "herdr-spreader/.config/herdr-spreader/agent-sandbox-attach.sh",
+        "herdr-spreader/.config/herdr-spreader/agent-sandbox-control-dialog.sh",
+        "herdr-spreader/.config/herdr-spreader/agent-sandbox-control.sh",
+        "herdr-spreader/.config/herdr-spreader/claude-workspace-trust.py",
+        "herdr-spreader/.config/herdr-spreader/herdr-action-errors.py",
+        "herdr-spreader/.config/herdr-spreader/install-pane-shell.py",
+        "herdr-spreader/.config/herdr-spreader/monorepo-review-sandbox-notify.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-review-sandbox-remove-notify.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-review-sandbox-remove.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-review-sandbox.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-worktree-sandbox-base.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-worktree-sandbox-notify.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-worktree-sandbox-remove-notify.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-worktree-sandbox-remove.sh",
+        "herdr-spreader/.config/herdr-spreader/monorepo-worktree-sandbox.sh",
+        "herdr-spreader/.config/herdr-spreader/multirepo-worktree-sandbox-notify.sh",
+        "herdr-spreader/.config/herdr-spreader/multirepo-worktree-sandbox-remove-notify.sh",
+        "herdr-spreader/.config/herdr-spreader/multirepo-worktree-sandbox-remove.sh",
+        "herdr-spreader/.config/herdr-spreader/multirepo-worktree-sandbox.sh",
+        "herdr-spreader/.config/herdr-spreader/multirepo-worktree.sh",
+        "herdr-spreader/.config/herdr-spreader/pane-history.py",
+        "herdr-spreader/.config/herdr-spreader/private-env.sh",
+        "herdr-spreader/.config/herdr-spreader/sandbox-exposure-apparmor.conf",
+        "herdr-spreader/.config/herdr-spreader/sandbox-exposure-dhcp.py",
+        "herdr-spreader/.config/herdr-spreader/sandbox-exposure-dialog.sh",
+        "herdr-spreader/.config/herdr-spreader/sandbox-exposure.py",
+        "herdr-spreader/.config/herdr-spreader/sandbox-exposure.sh",
+        "herdr-spreader/.config/herdr-spreader/sandbox_exposure_config.py",
+        "herdr-spreader/.config/herdr-spreader/sandbox_exposure_detect.py",
+        "herdr-spreader/.config/herdr-spreader/sandbox_exposure_host.py",
+        "herdr-spreader/.config/herdr-spreader/sandbox_exposure_host_server.py",
+        "herdr-spreader/.config/herdr-spreader/sandbox_exposure_proxy.py",
+        "herdr-spreader/.config/herdr-spreader/sandbox_exposure_proxy_server.py",
+        "herdr-spreader/.config/herdr-spreader/todo.sh",
+        "herdr-spreader/.config/herdr-spreader/validate-monitor.py"
+      ],
+      "native": [
+        "private_env files and runtime state"
+      ]
+    },
+    "incus": {
+      "files": [],
+      "native": [
+        "Instance registry, host infrastructure and native credentials remain outside config provisioning"
+      ]
+    },
+    "ip": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "jira": {
+      "files": [],
+      "native": [
+        "Native Jira auth/profiles remain private and scoped by jira-work"
+      ]
+    },
+    "jira-work": {
+      "files": [],
+      "native": [
+        "Native Jira auth/profiles remain private and scoped by jira-work"
+      ]
+    },
+    "jq": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "k9s": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "kubectl": {
+      "files": [],
+      "native": [
+        "Kubernetes credentials/contexts remain native"
+      ]
+    },
+    "labctl": {
+      "files": [],
+      "native": [
+        "Private labctl config and image/default selections remain private; do not adopt example config"
+      ]
+    },
+    "lazydocker": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "node": {
+      "files": [],
+      "native": [
+        "Runtime prerequisite; no action-managed Node preferences"
+      ]
+    },
+    "npm": {
+      "files": [],
+      "native": [
+        "Package-manager runtime and authentication settings remain native"
+      ]
+    },
+    "nvim": {
+      "files": [
+        "nvim/.config/nvim/init.lua",
+        "nvim/.config/nvim/lua/custom/mcpserver/mytime.lua",
+        "nvim/.config/nvim/lua/custom/plugins/barbar.lua",
+        "nvim/.config/nvim/lua/custom/plugins/blink-cmp.lua",
+        "nvim/.config/nvim/lua/custom/plugins/copilot.lua",
+        "nvim/.config/nvim/lua/custom/plugins/demicolon.lua",
+        "nvim/.config/nvim/lua/custom/plugins/diffbandit.lua",
+        "nvim/.config/nvim/lua/custom/plugins/diffview.lua",
+        "nvim/.config/nvim/lua/custom/plugins/flash.lua",
+        "nvim/.config/nvim/lua/custom/plugins/herdr-nvim.lua",
+        "nvim/.config/nvim/lua/custom/plugins/img-clip.lua",
+        "nvim/.config/nvim/lua/custom/plugins/init.lua",
+        "nvim/.config/nvim/lua/custom/plugins/kulala.lua",
+        "nvim/.config/nvim/lua/custom/plugins/lazydev.lua",
+        "nvim/.config/nvim/lua/custom/plugins/lspkind.lua",
+        "nvim/.config/nvim/lua/custom/plugins/markdown-eval.lua",
+        "nvim/.config/nvim/lua/custom/plugins/markdown-preview.lua",
+        "nvim/.config/nvim/lua/custom/plugins/markdown-render.lua",
+        "nvim/.config/nvim/lua/custom/plugins/minidiff.lua",
+        "nvim/.config/nvim/lua/custom/plugins/neogit.lua",
+        "nvim/.config/nvim/lua/custom/plugins/neotest.lua",
+        "nvim/.config/nvim/lua/custom/plugins/noice.lua",
+        "nvim/.config/nvim/lua/custom/plugins/nvim-coverage.lua",
+        "nvim/.config/nvim/lua/custom/plugins/nvim-origami.lua",
+        "nvim/.config/nvim/lua/custom/plugins/nvim-web-devicons.lua",
+        "nvim/.config/nvim/lua/custom/plugins/obsidian.lua",
+        "nvim/.config/nvim/lua/custom/plugins/project.lua",
+        "nvim/.config/nvim/lua/custom/plugins/quicker.lua",
+        "nvim/.config/nvim/lua/custom/plugins/scrollview.lua",
+        "nvim/.config/nvim/lua/custom/plugins/sidekick.lua",
+        "nvim/.config/nvim/lua/custom/plugins/smear-cursor.lua",
+        "nvim/.config/nvim/lua/custom/plugins/snacks.lua",
+        "nvim/.config/nvim/lua/custom/plugins/sql.lua",
+        "nvim/.config/nvim/lua/custom/plugins/treesj.lua",
+        "nvim/.config/nvim/lua/custom/plugins/trouble.lua",
+        "nvim/.config/nvim/lua/custom/plugins/undotree.lua",
+        "nvim/.config/nvim/lua/custom/plugins/vectorcode.lua",
+        "nvim/.config/nvim/lua/custom/plugins/vim-prosessions.lua",
+        "nvim/.config/nvim/lua/custom/plugins/vim-test.lua",
+        "nvim/.config/nvim/lua/custom/plugins/vim-tmux-navigator.lua",
+        "nvim/.config/nvim/lua/custom/vim-test-root.lua",
+        "nvim/.config/nvim/lua/kickstart/health.lua",
+        "nvim/.config/nvim/lua/kickstart/plugins/autopairs.lua",
+        "nvim/.config/nvim/lua/kickstart/plugins/debug.lua",
+        "nvim/.config/nvim/lua/kickstart/plugins/gitsigns.lua",
+        "nvim/.config/nvim/lua/kickstart/plugins/indent_line.lua",
+        "nvim/.config/nvim/lua/kickstart/plugins/lint.lua",
+        "nvim/.config/nvim/lua/kickstart/plugins/neo-tree.lua"
+      ],
+      "native": [
+        "native caches/sessions and unlisted custom files"
+      ]
+    },
+    "pass": {
+      "files": [],
+      "native": [
+        "Encrypted vault and machine-bound configuration remain native"
+      ]
+    },
+    "pass-unlocked": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "pi": {
+      "files": [
+        "pi/.pi/agent/AGENTS.md",
+        "pi/.pi/agent/extensions/cbmem.ts",
+        "pi/.pi/agent/extensions/herdr-agent-state.ts",
+        "pi/.pi/agent/extensions/lib/statusline-format.test.ts",
+        "pi/.pi/agent/extensions/lib/statusline-format.ts",
+        "pi/.pi/agent/extensions/statusline.ts",
+        "pi/.pi/agent/keybindings.json",
+        "pi/.pi/agent/mcp-adapter.json",
+        "pi/.pi/agent/mcp.json",
+        "pi/.pi/agent/pi-sub-bar-settings.json",
+        "pi/.pi/agent/pi-sub-core-settings.json",
+        "pi/.pi/agent/settings.json",
+        "pi/.pi/agent/themes/pi-catppuccin-mocha.json"
+      ],
+      "native": [
+        "auth.json, trust.json, models-store.json, sessions, install, bin, npm and caches"
+      ]
+    },
+    "private-shell": {
+      "files": [],
+      "native": [
+        "Private shell declarations are availability-checked, not sourced or adopted"
+      ]
+    },
+    "rg": {
+      "files": [],
+      "native": [
+        "No repository-owned public config; native/private config is not adopted"
+      ]
+    },
+    "ssh": {
+      "files": [],
+      "native": [
+        "Host keys, private routes and native SSH configuration remain private"
+      ]
+    },
+    "stow": {
+      "files": [],
+      "native": [
+        "Stow runtime prerequisite; no action-managed public preferences"
+      ]
+    },
+    "tuicr": {
+      "files": [
+        "tuicr/.config/tuicr/config.toml"
+      ],
+      "native": []
+    },
+    "tuxedo": {
+      "files": [
+        "tuxedo/.config/tuxedo/config.toml",
+        "tuxedo/.config/tuxedo/keybinds.toml"
+      ],
+      "native": []
+    },
+    "work-db": {
+      "files": [],
+      "native": [
+        "Private database passwords/routes/profiles remain private"
+      ]
+    }
+  }
+}
