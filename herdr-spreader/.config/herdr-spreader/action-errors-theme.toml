@@ -1,0 +1,17 @@
+# Action notification theme: Catppuccin Mocha.
+# Used by both the log pane and popup. Changes apply when a viewer next opens.
+# Location: ${XDG_CONFIG_HOME:-~/.config}/herdr-spreader/action-errors-theme.toml
+# Override that location with HERDR_ACTION_ERRORS_THEME=/path/to/theme.toml.
+# Colors must be quoted #RRGGBB values. Omitted roles use the defaults below.
+# Headers and severity labels are bold; all other values are regular weight.
+# Message foreground/background remain terminal-default. NO_COLOR disables colors.
+# Missing files use defaults; invalid files warn and fall back to defaults.
+
+[colors]
+error = "#f38ba8"
+warn = "#fab387"
+info = "#f9e2af"
+workspace = "#cba6f7"
+timestamp = "#f9e2af"
+exit_status = "#f9e2af"
+path = "#89b4fa"

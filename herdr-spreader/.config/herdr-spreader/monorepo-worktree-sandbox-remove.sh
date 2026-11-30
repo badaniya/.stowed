@@ -25,9 +25,9 @@ fi
 
 ticket=${args[0]:-}
 if [[ $ticket == REVIEW-* ]]; then
-	printf '%s\n' 'Error: review identities cannot be deleted with the normal workspace action.' \
+	printf '%s\n' 'Warn: review identities cannot be deleted with the normal workspace action.' \
 		'Use Agent Sandbox Workspace: Delete MONOREPO-REVIEW.' 'Nothing was deleted.' >&2
-	exit 1
+	exit 64 # EX_USAGE: wrong action, not a failed deletion.
 fi
 # Preserve side-by-side multirepo aliases as distinct sandbox/worktree identities.
 [[ $ticket =~ ^[A-Z][A-Z0-9]+-[0-9]+$ || (-n $multirepo_prefix && $ticket =~ ^${multirepo_prefix}-[0-9]+-MONO$) ]] || {
@@ -72,13 +72,22 @@ if [[ ! -e $project_root ]]; then
 	fi
 	if [[ $active_normal != true ]]; then
 		# An exact workspace can survive loss of its sandbox/worktree registration.
-		workspace_ids=$(herdr workspace list | jq -er --arg ticket "$ticket" \
-			'.result.workspaces | if type != "array" then error("invalid workspace inventory") else . end | [ .[] | select(.label == $ticket or (.label | startswith($ticket + " "))) | .workspace_id ] | join("\n")')
+		workspace_inventory=$(herdr workspace list)
+		workspace_ids=$(jq -er --arg ticket "$ticket" \
+			'.result.workspaces | if type != "array" then error("invalid workspace inventory") else . end | [ .[] | select(.label == $ticket or (.label | startswith($ticket + " "))) | .workspace_id ] | join("\n")' <<<"$workspace_inventory")
 		if [[ -z $workspace_ids ]]; then
-			printf 'Error: No normal sandbox/worktree/workspace found for %s.\n' "$ticket" >&2
+			level=Error
+			status=1
+			if [[ -e $workspace_root/REVIEW-$ticket ]] ||
+				{ [[ -f $registry ]] && jq -e --arg key "review-${ticket,,}" '.sandboxes[$key] | type == "object" and .status != "destroyed"' "$registry" >/dev/null; } ||
+				jq -e --arg key "REVIEW-$ticket" 'any(.result.workspaces[]; .label == $key or (.label | startswith($key + " ")))' <<<"$workspace_inventory" >/dev/null; then
+				level=Warn
+				status=64 # EX_USAGE: the other workspace type exists.
+			fi
+			printf '%s: No normal sandbox/worktree/workspace found for %s.\n' "$level" "$ticket" >&2
 			printf '%s\n' 'For a review workspace, use:' \
 				'  Agent Sandbox Workspace: Delete MONOREPO-REVIEW' 'Nothing was deleted.' >&2
-			exit 1
+			exit "$status"
 		fi
 	fi
 fi

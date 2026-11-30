@@ -16,6 +16,8 @@ from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 
+import tomllib
+
 PLUGIN_ID = 'local.action-errors'
 SCRIPT = Path(__file__).resolve()
 ACTIVE = 'HERDR_ACTION_ERROR_ACTIVE'
@@ -26,6 +28,143 @@ ESCAPES = re.compile(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]
 
 def display_text(text):
     return ESCAPES.sub('', text).expandtabs(4)
+
+
+# Catppuccin Mocha defaults; user-configurable semantic roles, shared by viewers.
+DEFAULT_COLORS = {
+    'Error': (243, 139, 168), 'Warn': (250, 179, 135), 'Info': (249, 226, 175),
+    'Workspace': (203, 166, 247), 'Timestamp': (249, 226, 175),
+    'ExitStatus': (249, 226, 175), 'Path': (137, 180, 250),
+}
+THEME_KEYS = {'error': 'Error', 'warn': 'Warn', 'info': 'Info', 'workspace': 'Workspace',
+              'timestamp': 'Timestamp', 'exit_status': 'ExitStatus', 'path': 'Path'}
+BOLD_STYLES = {'Error', 'Warn', 'Info', 'Header'}
+
+
+def load_theme(path=None):
+    """Invalid themes must never prevent an action failure from being shown."""
+    colors = DEFAULT_COLORS.copy()
+    if path is None:
+        config = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config')
+        path = Path(os.environ.get('HERDR_ACTION_ERRORS_THEME') or config / 'herdr-spreader/action-errors-theme.toml')
+    try:
+        with Path(path).expanduser().open('rb') as stream:
+            overrides = tomllib.load(stream).get('colors', {})
+        if not isinstance(overrides, dict):
+            raise TypeError('colors must be a table')
+        for key, value in overrides.items():
+            if key not in THEME_KEYS or not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
+                raise ValueError('invalid color role or hex color')
+            colors[THEME_KEYS[key]] = (int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16))
+    except FileNotFoundError:
+        pass
+    except (OSError, TypeError, ValueError):
+        print('Warn: Notification theme is invalid or unreadable; using default colors.', file=sys.stderr)
+        return DEFAULT_COLORS.copy()
+    return colors
+
+
+THEME = load_theme()
+LEVEL_PREFIX = re.compile(r'^(\s*)((?:\[)?(error|warn(?:ing)?|info|fatal)(?:\])?[: ]+)', re.IGNORECASE)
+HEADER = re.compile(r'\s*([A-Za-z][A-Za-z0-9 _/()-]{0,80}:)(?=\s|$)')
+WORKSPACE_FIELD = re.compile(r'\s*Workspace:\s*([^\n]+)')
+PATH_FIELD = re.compile(r'\s*(?:Full log|Path|Directory|File):\s*([^\n]+)')
+WORKSPACE = re.compile(r'\b(?:HERDR-ACTION-ERRORS|(?:REVIEW-)?[A-Z][A-Z0-9]*-[0-9]+(?:-[A-Z0-9]+)*)\b')
+TIMESTAMP = re.compile(r'\b(?:\d{4}-\d{2}-\d{2}[T ])?\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?\b')
+EXIT_VALUE = re.compile(r'\b(?:exit status:\s*|exit\s+)(-?\d+)\b', re.IGNORECASE)
+PATH = re.compile(r'''(?<![\w:/])(?:~?/|\.{1,2}/|[\w.-]+/)[^\s<>"']+''')
+QUOTED_PATH = re.compile(r'''["']((?:~?/|\.{1,2}/)[^\n"']+)["']''')
+
+
+def log_line(line):
+    """Return safe text plus the label span and its canonical severity."""
+    line = display_text(line)
+    if not line.strip():
+        return line, '', ''
+    if match := LEVEL_PREFIX.match(line):
+        name = match[3].lower()
+        level = 'Error' if name in ('error', 'fatal') else 'Warn' if name.startswith('warn') else 'Info'
+        # Leave separator whitespace outside the styled span.
+        prefix = match[0].rstrip()
+        return line, prefix, level
+    return 'Info: ' + line, 'Info:', 'Info'
+
+
+def styled_line(line):
+    """Classify safe text once, shared by ANSI and curses renderers."""
+    line, prefix, level = log_line(line)
+    styles = [''] * len(line)
+
+    def mark(start, end, style):
+        styles[start:end] = [style] * (end - start)
+
+    if match := HEADER.match(line, len(prefix)):
+        mark(*match.span(1), 'Header')
+    for match in WORKSPACE.finditer(line):
+        mark(*match.span(), 'Workspace')
+    # Explicit labels also support workspace names containing spaces.
+    if match := WORKSPACE_FIELD.match(line, len(prefix)):
+        mark(*match.span(1), 'Workspace')
+    for match in TIMESTAMP.finditer(line):
+        mark(*match.span(), 'Timestamp')
+    for match in EXIT_VALUE.finditer(line):
+        mark(*match.span(1), 'ExitStatus')
+    # A workspace identity within a filesystem path is part of the blue path.
+    for match in PATH.finditer(line):
+        end = match.end()
+        while end > match.start() and line[end - 1] in '.,;:!?)]}':
+            end -= 1
+        mark(match.start(), end, 'Path')
+    for match in QUOTED_PATH.finditer(line):
+        mark(*match.span(1), 'Path')
+    if match := PATH_FIELD.match(line, len(prefix)):
+        start, end = match.span(1)
+        if line[start] in '\"\'' and line[end - 1] == line[start]:
+            start, end = start + 1, end - 1
+        else:
+            end = start + len(line[start:end].rstrip('.,;:!?)]}'))
+        mark(start, end, 'Path')
+    if prefix:
+        mark(0, len(prefix), level)
+    spans = []
+    start = 0
+    while start < len(line):
+        end = start + 1
+        while end < len(line) and styles[end] == styles[start]:
+            end += 1
+        if styles[start]:
+            spans.append((start, end, styles[start]))
+        start = end
+    return line, spans
+
+
+def format_log_text(text, color=False):
+    rows = []
+    for raw in text.splitlines(keepends=True):
+        line, spans = styled_line(raw)
+        if color:
+            for start, end, style in reversed(spans):
+                codes = ['1'] if style in BOLD_STYLES else []
+                if rgb := THEME.get(style):
+                    codes.extend(['38', '2', *map(str, rgb)])
+                line = line[:start] + f'\x1b[{";".join(codes)}m' + line[start:end] + '\x1b[0m' + line[end:]
+        rows.append(line)
+    return ''.join(rows)
+
+
+def popup_rows(content, width):
+    rows = []
+    for raw in content.splitlines():
+        line, spans = styled_line(raw)
+        cursor = 0
+        for wrapped in textwrap.wrap(line, max(1, width), replace_whitespace=False) or ['']:
+            start = line.find(wrapped, cursor)
+            end = start + len(wrapped)
+            clipped = [(max(a, start) - start, min(b, end) - start, style)
+                       for a, b, style in spans if a < end and b > start]
+            rows.append((wrapped, clipped))
+            cursor = end
+    return rows
 
 
 def api(method, params):
@@ -44,8 +183,9 @@ def api(method, params):
     return response['result']
 
 
-def warn(message):
-    print(f'Herdr action errors: {message}', file=sys.stderr)
+def warn(message, level='Warn'):
+    color = sys.stderr.isatty() and 'NO_COLOR' not in os.environ and os.environ.get('TERM') != 'dumb'
+    print(format_log_text(f'{level}: Herdr action errors: {message}', color=color), file=sys.stderr)
 
 
 def read_metadata(log):
@@ -213,9 +353,22 @@ def run_action(name, command, bootstrap_scope=None):
     return status
 
 
+def failure_level(log, status):
+    # Deletion guards use EX_USAGE plus an explicit Warn diagnostic for a wrong
+    # action. Never downgrade an actual failure just because it emitted warnings.
+    if status == 64:
+        with suppress(OSError):
+            with log.open('rb') as stream:
+                output = display_text(stream.read(65536).decode(errors='replace'))
+            if re.search(r'^Warn:', output, re.MULTILINE) and not re.search(r'^(?:Error|Fatal):', output, re.MULTILINE | re.IGNORECASE):
+                return 'Warn'
+    return 'Error'
+
+
 def finish_failure(log, name, status):
-    metadata = {'name': name, 'status': status, 'cwd': os.getcwd(), 'time': datetime.now(timezone.utc).isoformat()}
-    warn(f'{name} failed (exit {status}); log: {log}')
+    level = failure_level(log, status)
+    metadata = {'name': name, 'status': status, 'level': level, 'cwd': os.getcwd(), 'time': datetime.now(timezone.utc).isoformat()}
+    warn(f'{name} failed (exit {status}); log: {log}', level=level)
     try:
         meta_fd = os.open(log.with_suffix('.json'), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(meta_fd, 'w') as stream:
@@ -245,7 +398,8 @@ def read_failure(log):
     summary = errors[-1] if errors else next((line for line in reversed(output.splitlines()) if line.strip()), 'Command exited without output.')
     if len(output.splitlines()) <= 8 and output.strip():
         summary = output.strip()
-    header = f'{display_text(meta["name"])}\nExit status: {meta["status"]}   {meta["time"]}\n\n{summary}\n\nFull log: {log}\nWorkspace: HERDR-ACTION-ERRORS\n\n'
+    level = 'Warn' if meta.get('level') == 'Warn' else 'Error'
+    header = f'{level}: {display_text(meta["name"])}\nExit status: {meta["status"]}   {meta["time"]}\n\n{summary}\n\nFull log: {log}\nWorkspace: HERDR-ACTION-ERRORS\n\n'
     return header, output
 
 
@@ -258,23 +412,56 @@ def show_log(log):
             api('tab.rename', {'tab_id': tab, 'label': label})
         except (OSError, KeyError, ValueError, RuntimeError) as error:
             warn(f'could not label log tab: {error}')
-    print(header, end='')
+    color = sys.stdout.isatty() and 'NO_COLOR' not in os.environ and os.environ.get('TERM') != 'dumb'
+    print(format_log_text(header, color=color), end='')
     if not output.strip() or output.strip() in header:
         return
-    print('--- Command output ---\n')
+    print(format_log_text('--- Command output ---\n', color=color))
     with log.open(errors='replace') as stream:
         for line in stream:
-            print(display_text(line), end='')
+            print(format_log_text(line, color=color), end='')
+
+
+def nearest_terminal_color(rgb, count):
+    """Approximate the configured RGB, not a hard-coded Mocha fallback."""
+    palette = [(0, 0, 0), (128, 0, 0), (0, 128, 0), (128, 128, 0),
+               (0, 0, 128), (128, 0, 128), (0, 128, 128), (192, 192, 192),
+               (128, 128, 128), (255, 0, 0), (0, 255, 0), (255, 255, 0),
+               (0, 0, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255)]
+    if count >= 256:
+        steps = (0, 95, 135, 175, 215, 255)
+        palette.extend((r, g, b) for r in steps for g in steps for b in steps)
+        palette.extend((v, v, v) for v in range(8, 239, 10))
+    return min(range(min(count, len(palette))),
+               key=lambda index: sum((a - b) ** 2 for a, b in zip(rgb, palette[index], strict=True)))
 
 
 def configure_popup_colors(screen):
-    # Request terminal-default foreground/background, allowing the host's
-    # transparency where supported rather than curses' solid color defaults.
+    # Keep messages and background terminal-default, including transparency.
+    palette = THEME
+    attrs = {style: curses.A_BOLD if style in BOLD_STYLES else curses.A_NORMAL for style in palette}
+    attrs['Header'] = curses.A_BOLD
     with suppress(curses.error):
         curses.start_color()
         curses.use_default_colors()
         screen.bkgd(' ', curses.color_pair(0))
         screen.attrset(curses.color_pair(0))
+        if 'NO_COLOR' in os.environ:
+            return attrs
+        colors = getattr(curses, 'COLORS', 0)
+        if colors <= 0:
+            return attrs
+        mutable = colors >= 256 and curses.can_change_color()
+        for pair, (level, rgb) in enumerate(palette.items(), 1):
+            with suppress(curses.error):
+                if mutable:
+                    foreground = 239 + pair
+                    curses.init_color(foreground, *(round(value * 1000 / 255) for value in rgb))
+                else:
+                    foreground = nearest_terminal_color(rgb, colors)
+                curses.init_pair(pair, foreground, -1)
+                attrs[level] |= curses.color_pair(pair)
+    return attrs
 
 
 def show_popup(log):
@@ -283,20 +470,20 @@ def show_popup(log):
 
     def draw(screen):
         curses.curs_set(0)
-        configure_popup_colors(screen)
+        level_attrs = configure_popup_colors(screen)
         screen.keypad(True)
         offset = 0
         while True:
             height, width = screen.getmaxyx()
-            rows = []
-            for line in content.splitlines():
-                rows.extend(textwrap.wrap(line, max(1, width - 4), replace_whitespace=False) or [''])
+            rows = popup_rows(content, max(1, width - 4))
             available = max(1, height - 2)
             offset = min(offset, max(0, len(rows) - available))
             screen.erase()
-            for row, text in enumerate(rows[offset:offset + available]):
+            for row, (text, spans) in enumerate(rows[offset:offset + available]):
                 with suppress(curses.error):
-                    screen.addnstr(row, 2, text, max(0, width - 4))
+                    screen.addnstr(row, 2, text, max(0, width - 4), curses.A_NORMAL)
+                    for start, end, style in spans:
+                        screen.addnstr(row, 2 + start, text[start:end], max(0, width - 4 - start), level_attrs[style])
             footer = 'Enter/Esc/q: close   Up/Down/PgUp/PgDn: scroll'
             with suppress(curses.error):
                 screen.addnstr(height - 1, 1, footer, max(0, width - 2), curses.A_DIM)

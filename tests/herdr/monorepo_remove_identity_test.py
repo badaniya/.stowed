@@ -53,6 +53,8 @@ class NormalRemoveIdentityTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Delete MONOREPO-REVIEW', result.stderr)
         self.assertIn('Nothing was deleted', result.stderr)
+        self.assertEqual(result.returncode, 64)
+        self.assertTrue(result.stderr.startswith('Warn:'), result.stderr)
         self.assert_review_preserved()
 
     def test_plain_ticket_with_only_review_target_never_succeeds_or_destroys(self):
@@ -62,6 +64,8 @@ class NormalRemoveIdentityTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('Delete MONOREPO-REVIEW', result.stderr)
                 self.assertIn('Nothing was deleted', result.stderr)
+                self.assertEqual(result.returncode, 64)
+                self.assertTrue(result.stderr.startswith('Warn:'), result.stderr)
                 self.assert_review_preserved()
 
     def test_registry_only_review_not_confused_with_normal_ticket(self):
@@ -70,9 +74,27 @@ class NormalRemoveIdentityTests(unittest.TestCase):
         registry.parent.mkdir(parents=True)
         registry.write_text(json.dumps({'schema_version': 1, 'sandboxes': {'review-abc-123': {'status': 'created'}}}))
         result = self.remove('ABC-123')
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 64)
+        self.assertTrue(result.stderr.startswith('Warn:'), result.stderr)
         self.assertIn('Delete MONOREPO-REVIEW', result.stderr)
         self.assert_review_preserved()
+
+    def test_genuinely_missing_target_remains_an_error(self):
+        import shutil
+        shutil.rmtree(self.workspace / 'REVIEW-ABC-123')
+        self.workspaces.write_text('{"result":{"workspaces":[]}}')
+        result = self.remove('ABC-123')
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stderr.startswith('Error:'), result.stderr)
+        self.assertEqual(self.log.read_text(), '')
+
+    def test_workspace_only_wrong_action_is_a_warning(self):
+        import shutil
+        shutil.rmtree(self.workspace / 'REVIEW-ABC-123')
+        result = self.remove('ABC-123')
+        self.assertEqual(result.returncode, 64)
+        self.assertTrue(result.stderr.startswith('Warn:'), result.stderr)
+        self.assertEqual(self.log.read_text(), '')
 
     def test_registry_only_normal_target_is_still_supported(self):
         registry = self.home / 'state/labctl/sandboxes.json'
@@ -116,6 +138,8 @@ class NormalRemoveIdentityTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         logs = list((self.home / 'state/herdr/action-errors').glob('*.log'))
         self.assertTrue(any('Delete MONOREPO-REVIEW' in p.read_text() for p in logs))
+        self.assertEqual(result.returncode, 64)
+        self.assertEqual(json.loads(logs[0].with_suffix('.json').read_text())['level'], 'Warn')
         self.assert_review_preserved()
 
     def test_malformed_registry_fails_closed(self):

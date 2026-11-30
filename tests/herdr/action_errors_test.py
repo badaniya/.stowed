@@ -14,7 +14,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import tomllib
 
@@ -30,6 +30,149 @@ def load_runner():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class LogLevelTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_runner()
+
+    def test_only_level_is_bold_and_mocha_colored(self):
+        for label, rgb in [('Error', '243;139;168'), ('Warn', '250;179;135'), ('Info', '249;226;175')]:
+            with self.subTest(label=label):
+                self.assertEqual(self.module.format_log_text(f'{label}: message', color=True),
+                                 f'\x1b[1;38;2;{rgb}m{label}:\x1b[0m message')
+
+    def test_plain_output_has_levels_without_ansi(self):
+        self.assertEqual(self.module.format_log_text('ordinary message\n\nWarning: caution\n', color=False),
+                         'Info: ordinary message\n\nWarning: caution\n')
+
+    def test_untrusted_ansi_is_removed_before_adding_our_styles(self):
+        result = self.module.format_log_text('\x1b[1;31mError: bad\x1b[0m\x1b]52;c;evil\x07', color=True)
+        self.assertEqual(result, '\x1b[1;38;2;243;139;168mError:\x1b[0m bad')
+
+    def test_popup_wraps_without_repeating_or_coloring_message(self):
+        rows = self.module.popup_rows('Error: one two three four', 16)
+        self.assertEqual(rows[0], ('Error: one two', [(0, 6, 'Error')]))
+        self.assertTrue(all(not spans for _, spans in rows[1:]))
+        self.assertEqual(' '.join(text for text, _ in rows), 'Error: one two three four')
+
+    def test_headers_are_bold_and_values_have_mocha_colors(self):
+        text = self.module.format_log_text('Exit status: 64   2026-11-30T16:09:35.123+00:00', color=True)
+        self.assertIn('\x1b[1mExit status:\x1b[0m', text)
+        self.assertIn('\x1b[38;2;249;226;175m64\x1b[0m', text)
+        self.assertIn('\x1b[38;2;249;226;175m2026-11-30T16:09:35.123+00:00\x1b[0m', text)
+
+    def test_workspace_names_and_paths_have_separate_colors(self):
+        text = self.module.format_log_text('Workspace: HERDR-ACTION-ERRORS', color=True)
+        self.assertIn('\x1b[1mWorkspace:\x1b[0m', text)
+        self.assertIn('\x1b[38;2;203;166;247mHERDR-ACTION-ERRORS\x1b[0m', text)
+        text = self.module.format_log_text('Warn: No review workspace found for REVIEW-NVO-21460.', color=True)
+        self.assertIn('\x1b[38;2;203;166;247mREVIEW-NVO-21460\x1b[0m.', text)
+        text = self.module.format_log_text('Full log: ~/.local/state/herdr/failure.log', color=True)
+        self.assertIn('\x1b[1mFull log:\x1b[0m', text)
+        self.assertIn('\x1b[38;2;137;180;250m~/.local/state/herdr/failure.log\x1b[0m', text)
+
+    def test_paths_take_precedence_over_workspace_tokens_inside_paths(self):
+        for path in ('/home/user/NVO-21460/failure.log', './logs/error.log', '../logs', 'logs/error.log'):
+            with self.subTest(path=path):
+                rendered = self.module.format_log_text('Full log: ' + path + '.', color=True)
+                self.assertIn('\x1b[38;2;137;180;250m' + path + '\x1b[0m.', rendered)
+
+    def test_popup_keeps_path_color_across_wrapped_rows(self):
+        rows = self.module.popup_rows('Full log: /home/user/workspace/NVO-21460/failure.log', 18)
+        path_rows = [(text, spans) for text, spans in rows if any(style == 'Path' for _, _, style in spans)]
+        self.assertGreater(len(path_rows), 1)
+        self.assertTrue(all(style != 'Workspace' for _, spans in rows for _, _, style in spans))
+
+    def test_arbitrary_workspace_labels_and_quoted_paths(self):
+        rendered = self.module.format_log_text('Workspace: My Sandbox', color=True)
+        self.assertIn('\x1b[38;2;203;166;247mMy Sandbox\x1b[0m', rendered)
+        rendered = self.module.format_log_text('Full log: "/home/user/My Sandbox/failure.log"', color=True)
+        self.assertIn('\x1b[38;2;137;180;250m/home/user/My Sandbox/failure.log\x1b[0m', rendered)
+
+    def test_action_title_is_not_mistaken_for_a_workspace_field(self):
+        _, spans = self.module.styled_line('Warn: Agent Sandbox Workspace: Delete MONOREPO-REVIEW')
+        self.assertFalse(any(style == 'Workspace' for _, _, style in spans))
+        self.assertTrue(any(style == 'Header' for _, _, style in spans))
+
+    def test_full_log_field_supports_unquoted_paths_with_spaces(self):
+        rendered = self.module.format_log_text('Full log: /home/user/My Sandbox/failure.log', color=True)
+        self.assertIn('\x1b[38;2;137;180;250m/home/user/My Sandbox/failure.log\x1b[0m', rendered)
+
+    def test_no_color_keeps_headers_bold_but_values_regular_in_popup(self):
+        with patch.dict(os.environ, {'NO_COLOR': ''}), \
+             patch.object(self.module.curses, 'start_color'), \
+             patch.object(self.module.curses, 'use_default_colors'), \
+             patch.object(self.module.curses, 'color_pair', return_value=0):
+            attrs = self.module.configure_popup_colors(Mock())
+        self.assertEqual(attrs['Header'], self.module.curses.A_BOLD)
+        for role in ('Path', 'Workspace', 'Timestamp', 'ExitStatus'):
+            self.assertEqual(attrs[role], self.module.curses.A_NORMAL)
+
+    def test_terminal_palette_fallback_follows_configured_rgb(self):
+        self.assertEqual(self.module.nearest_terminal_color((255, 0, 0), 256), 9)
+        self.assertEqual(self.module.nearest_terminal_color((0, 95, 135), 256), 24)
+        self.assertLess(self.module.nearest_terminal_color((18, 52, 86), 8), 8)
+
+    def test_theme_can_override_colors_without_changing_python(self):
+        with tempfile.TemporaryDirectory() as directory:
+            theme_file = Path(directory) / 'theme.toml'
+            theme_file.write_text('[colors]\nworkspace = "#123456"\npath = "#abcdef"\ntimestamp = "#112233"\nexit_status = "#445566"\n')
+            theme = self.module.load_theme(theme_file)
+        self.assertEqual(theme['Error'], (243, 139, 168))
+        self.assertEqual(theme['Workspace'], (18, 52, 86))
+        with patch.object(self.module, 'THEME', theme):
+            rendered = self.module.format_log_text('Workspace: My Sandbox', color=True)
+            self.assertIn('\x1b[38;2;18;52;86mMy Sandbox\x1b[0m', rendered)
+            rendered = self.module.format_log_text('Full log: /tmp/log', color=True)
+            self.assertIn('\x1b[38;2;171;205;239m/tmp/log\x1b[0m', rendered)
+            rendered = self.module.format_log_text('Exit status: 64   08:15:32', color=True)
+            self.assertIn('\x1b[38;2;68;85;102m64\x1b[0m', rendered)
+            self.assertIn('\x1b[38;2;17;34;51m08:15:32\x1b[0m', rendered)
+
+    def test_theme_uses_xdg_config_location_and_handles_bad_or_missing_files(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'XDG_CONFIG_HOME': directory}):
+            os.environ.pop('HERDR_ACTION_ERRORS_THEME', None)
+            theme_file = Path(directory) / 'herdr-spreader/action-errors-theme.toml'
+            self.assertEqual(self.module.load_theme(), self.module.DEFAULT_COLORS)
+            theme_file.parent.mkdir()
+            theme_file.write_text('[colors]\nworkspace = "#123456"\n')
+            self.assertEqual(self.module.load_theme()['Workspace'], (18, 52, 86))
+            for invalid in ('[colors]\npath = "not-a-color"', '[colors', '[colors]\nunknown = "#123456"'):
+                theme_file.write_text(invalid)
+                with patch.object(sys, 'stderr', new_callable=io.StringIO) as errors:
+                    self.assertEqual(self.module.load_theme(), self.module.DEFAULT_COLORS)
+                self.assertIn('using default', errors.getvalue())
+
+    def test_theme_changes_curses_colors_too(self):
+        theme = self.module.DEFAULT_COLORS | {'Path': (18, 52, 86)}
+        with patch.object(self.module, 'THEME', theme), \
+             patch.object(self.module.curses, 'start_color'), \
+             patch.object(self.module.curses, 'use_default_colors'), \
+             patch.object(self.module.curses, 'can_change_color', return_value=True), \
+             patch.object(self.module.curses, 'COLORS', 256, create=True), \
+             patch.object(self.module.curses, 'init_color') as colors, \
+             patch.object(self.module.curses, 'init_pair'), \
+             patch.object(self.module.curses, 'color_pair', return_value=256):
+            attrs = self.module.configure_popup_colors(Mock())
+        self.assertIn(call(246, 71, 204, 337), colors.call_args_list)
+        self.assertFalse(attrs['Path'] & self.module.curses.A_BOLD)
+        self.assertTrue(attrs['Header'] & self.module.curses.A_BOLD)
+
+    def test_curses_uses_exact_mocha_colors_when_supported(self):
+        screen = Mock()
+        with patch.object(self.module.curses, 'start_color'), \
+             patch.object(self.module.curses, 'use_default_colors'), \
+             patch.object(self.module.curses, 'can_change_color', return_value=True), \
+             patch.object(self.module.curses, 'COLORS', 256, create=True), \
+             patch.object(self.module.curses, 'init_color') as colors, \
+             patch.object(self.module.curses, 'init_pair') as pairs, \
+             patch.object(self.module.curses, 'color_pair', side_effect=lambda n: n * 256):
+            attrs = self.module.configure_popup_colors(screen)
+        self.assertEqual(colors.call_count, 7)
+        self.assertIn(call(240, 953, 545, 659), colors.call_args_list)
+        self.assertEqual(pairs.call_args_list[0], call(1, 240, -1))
+        self.assertEqual(attrs['Error'], 256 | self.module.curses.A_BOLD)
 
 
 class RunnerTests(unittest.TestCase):
@@ -183,6 +326,22 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(meta['status'], 7)
 
     @unittest.skipUnless(RUNNER.exists(), 'runner not implemented yet')
+    def test_wrong_action_warning_is_preserved_in_metadata_and_heading(self):
+        result = self.run_command(['sh', '-c', 'echo "Warn: Wrong deletion action"; exit 64'])
+        self.assertEqual(result.returncode, 64)
+        log = self.logs()[0]
+        self.assertEqual(json.loads(log.with_suffix('.json').read_text())['level'], 'Warn')
+        header, _ = load_runner().read_failure(log)
+        self.assertTrue(header.startswith('Warn: Fixture action\n'), header)
+        self.assertIn('Warn:', result.stderr)
+
+    def test_warning_output_does_not_downgrade_real_failure(self):
+        result = self.run_command(['sh', '-c', 'echo "Warn: preliminary warning"; echo "Error: destroy failed"; exit 1'])
+        self.assertEqual(result.returncode, 1)
+        log = self.logs()[0]
+        self.assertEqual(json.loads(log.with_suffix('.json').read_text())['level'], 'Error')
+        self.assertTrue(load_runner().read_failure(log)[0].startswith('Error:'))
+
     def test_nested_runner_reports_only_once(self):
         result = self.run_command([sys.executable, str(RUNNER), 'run', '--name', 'Inner', '--', 'sh', '-c', 'echo nested; exit 9'])
         self.assertEqual(result.returncode, 9)
@@ -407,6 +566,42 @@ class ReporterTests(unittest.TestCase):
         self.assertIn('Error: fixture', output.getvalue())
         self.assertIn('Workspace: HERDR-ACTION-ERRORS', output.getvalue())
         self.assertNotIn('\x1b', output.getvalue())
+
+    def test_log_view_colors_labels_only_on_a_terminal(self):
+        self.log.write_text('Error: broken\nWarn: caution\nInfo: details\n')
+        output = io.StringIO()
+        output.isatty = lambda: True
+        with patch.object(self.module, 'api'), patch.object(sys, 'stdout', output), \
+             patch.dict(os.environ, {'TERM': 'xterm-256color'}):
+            os.environ.pop('NO_COLOR', None)
+            self.module.show_log(self.log)
+        rendered = output.getvalue()
+        self.assertIn('\x1b[1;38;2;243;139;168mError:\x1b[0m broken', rendered)
+        self.assertIn('\x1b[1;38;2;250;179;135mWarn:\x1b[0m caution', rendered)
+        self.assertIn('\x1b[1;38;2;249;226;175mInfo:\x1b[0m details', rendered)
+        self.assertEqual(self.log.read_text(), 'Error: broken\nWarn: caution\nInfo: details\n')
+
+    def test_log_view_respects_no_color(self):
+        output = io.StringIO()
+        output.isatty = lambda: True
+        with patch.object(self.module, 'api'), patch.object(sys, 'stdout', output), \
+             patch.dict(os.environ, {'NO_COLOR': ''}):
+            self.module.show_log(self.log)
+        self.assertNotIn('\x1b', output.getvalue())
+
+    def test_popup_styles_labels_but_draws_message_with_normal_attributes(self):
+        screen = Mock()
+        screen.getmaxyx.return_value = (24, 80)
+        screen.getch.return_value = ord('q')
+        with patch.object(self.module.curses, 'wrapper', side_effect=lambda draw: draw(screen)), \
+             patch.object(self.module.curses, 'curs_set'), \
+             patch.object(self.module, 'configure_popup_colors', return_value={
+                 'Error': 123, 'Info': 456, 'Header': 789, 'Workspace': 101,
+                 'Path': 102, 'Timestamp': 103, 'ExitStatus': 104}):
+            self.module.show_popup(self.log)
+        calls = screen.addnstr.call_args_list
+        self.assertTrue(any(c.args[2] == 'Error:' and c.args[4] == 123 for c in calls))
+        self.assertTrue(any('Error: fixture' in c.args[2] and c.args[4] == self.module.curses.A_NORMAL for c in calls))
 
     def test_short_error_is_displayed_once_with_followup_lines(self):
         self.log.write_text('Error: No review target found.\nUse Delete MONOREPO-WORKTREE.\nNothing was deleted.\n')

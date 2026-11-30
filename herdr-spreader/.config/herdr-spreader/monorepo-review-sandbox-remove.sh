@@ -51,8 +51,9 @@ if [[ $keep == false && -e $project ]]; then
       error "worktree gitfile points outside $bare: $project"
   fi
 fi
-workspace_ids=$(herdr workspace list | jq -r --arg key "$key" \
-  '.result.workspaces[] | select(.label == $key or (.label | startswith($key + " "))) | .workspace_id')
+workspace_inventory=$(herdr workspace list)
+workspace_ids=$(jq -r --arg key "$key" \
+  '.result.workspaces[] | select(.label == $key or (.label | startswith($key + " "))) | .workspace_id' <<<"$workspace_inventory")
 # A nonexistent review target must not look like a successful deletion of an
 # ordinary workspace. Never fall back from REVIEW-<ticket> to <ticket>.
 if [[ ! -e $project && -z $workspace_ids ]]; then
@@ -66,11 +67,20 @@ if [[ ! -e $project && -z $workspace_ids ]]; then
       active_review=true
     fi
   fi
-  [[ $active_review == true ]] ||
-    error "No review sandbox/worktree/workspace found for $key.
-For the non-review $ticket workspace, use:
-  Agent Sandbox Workspace: Delete MONOREPO-WORKTREE
-Nothing was deleted."
+  if [[ $active_review != true ]]; then
+    level=Error
+    status=1
+    if [[ -e $root/$ticket ]] ||
+      { [[ -f $registry ]] && jq -e --arg key "${ticket,,}" '.sandboxes[$key] | type == "object" and .status != "destroyed"' "$registry" >/dev/null; } ||
+      jq -e --arg key "$ticket" 'any(.result.workspaces[]; .label == $key or (.label | startswith($key + " ")))' <<<"$workspace_inventory" >/dev/null; then
+      level=Warn
+      status=64 # EX_USAGE: the ordinary workspace exists; no deletion attempted.
+    fi
+    printf '%s: No review sandbox/worktree/workspace found for %s.\n' "$level" "$key" >&2
+    printf '%s\n' "For the non-review $ticket workspace, use:" \
+      '  Agent Sandbox Workspace: Delete MONOREPO-WORKTREE' 'Nothing was deleted.' >&2
+    exit "$status"
+  fi
 fi
 printf -v command '%q %q %q %q' "$labctl" destroy "$key" --yes
 printf '→ Destroying review sandbox %s…\n' "$key"

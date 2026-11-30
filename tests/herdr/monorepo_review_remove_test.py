@@ -142,9 +142,31 @@ fi
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('no review sandbox/worktree/workspace found', result.stderr.lower())
         self.assertIn('Delete MONOREPO-WORKTREE', result.stderr)
+        self.assertEqual(result.returncode, 64)
+        self.assertTrue(result.stderr.startswith('Warn:'), result.stderr)
         self.assertNotIn('labctl destroy', self.log.read_text())
         self.assertNotIn('MUTATION', self.log.read_text())
         self.assertTrue((non_review / '.git').is_file())
+
+    def test_wrong_review_action_detects_workspace_and_registry_only_targets(self):
+        import json
+        self.git('-C', str(self.bare), 'worktree', 'remove', '--force', str(self.project))
+        registry = self.root / 'state/labctl/sandboxes.json'
+        registry.parent.mkdir()
+        for workspace, status, expected in [
+            ('JIRA-12345 - Ordinary', 'destroyed', 64),
+            ('JIRA-123450 - Other', 'created', 64),
+            ('JIRA-123450 - Other', 'destroyed', 1),
+        ]:
+            with self.subTest(workspace=workspace, status=status):
+                self.command(self.bin / 'herdr', "printf '%s\\n' '" + json.dumps({
+                    'result': {'workspaces': [{'label': workspace, 'workspace_id': 'wNormal'}]}
+                }) + "'\n")
+                registry.write_text(json.dumps({'schema_version': 1, 'sandboxes': {'jira-12345': {'status': status}}}))
+                result = self.remove('--keep-worktrees')
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertTrue(result.stderr.startswith('Warn:' if expected == 64 else 'Error:'))
+                self.assertNotIn('labctl destroy', self.log.read_text())
 
     def test_absent_review_is_an_error_even_when_worktrees_kept(self):
         self.git('-C', str(self.bare), 'worktree', 'remove', '--force', str(self.project))
@@ -152,6 +174,8 @@ fi
         result = self.remove('--keep-worktrees')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('no review sandbox/worktree/workspace found', result.stderr.lower())
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stderr.startswith('Error:'), result.stderr)
         self.assertNotIn('labctl destroy', self.log.read_text())
 
     def test_registry_only_review_can_be_cleaned_but_destroyed_record_is_absent(self):
