@@ -35,6 +35,25 @@ class JiraTests(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run([sys.executable,str(WRAPPER),*args],env=self.env,capture_output=True,text=True)
 
+    def test_check_requires_profile_and_encrypted_reference_without_unlock_or_pass(self):
+        store = self.home / '.password-store'
+        entry = store / 'jira/work/token.gpg'
+        entry.parent.mkdir(parents=True)
+        entry.write_bytes(b'synthetic encrypted reference')
+        self.env['PASSWORD_STORE_DIR'] = str(store)
+        marker = self.home / 'pass-called'
+        self.pass_cmd.write_text('#!/bin/sh\ntouch ' + str(marker) + '\nexit 1\n')
+        automatic = self.home / '.local/bin/pass-auto-unlock'
+        automatic.parent.mkdir(parents=True)
+        automatic.write_text('#!/bin/sh\ntouch ' + str(marker) + '\nexit 1\n')
+        automatic.chmod(0o700)
+        result = self.run_cli('--check')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(marker.exists())
+        entry.unlink()
+        self.assertNotEqual(self.run_cli('--check').returncode, 0)
+        self.assertFalse(marker.exists())
+
     def test_command_scoped_auth_and_config(self):
         result=self.run_cli('me')
         self.assertEqual(result.returncode,0,result.stderr)

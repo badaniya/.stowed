@@ -125,6 +125,11 @@ class ActionTooling:
             if binary and args:
                 ok = self.tooling.probe([binary, *args])[0]
             rows.append({'tool': name, 'ok': ok, 'detail': 'local executable prerequisite'})
+        if 'jira-work' in tools:
+            binary = self.tooling.executable('jira-work')
+            ready = bool(binary) and self.tooling.probe([binary, '--check'])[0]
+            rows.append({'tool': 'jira-work-profile', 'ok': ready,
+                         'detail': 'owner-only scoped Jira profile and encrypted reference; availability only, no login'})
         if self.scope(scope)['state']:
             state = load_module(self.root / 'scripts/bootstrap-local-state.py')
             for component in self.scope(scope)['state']:

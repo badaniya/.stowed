@@ -100,6 +100,15 @@ class ActionToolTests(unittest.TestCase):
             self.assertEqual(execute.call_args.args[0], ['/fixture/node', str(script)])
             self.assertEqual(execute.call_args.kwargs['cwd'], package)
 
+    def test_jira_private_profile_readiness_is_distinct_from_wrapper_presence(self):
+        with mock.patch.object(self.engine, 'requirements', return_value={'jira-work'}), \
+                mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/jira-work'), \
+                mock.patch.object(self.engine.tooling, 'probe', return_value=(False, 'profile unavailable')) as probe:
+            rows = self.engine.check('jira')
+        self.assertTrue(any(r['tool'] == 'jira-work' and r['ok'] for r in rows))
+        self.assertTrue(any(r['tool'] == 'jira-work-profile' and not r['ok'] for r in rows))
+        probe.assert_called_once_with(['/fixture/jira-work', '--check'])
+
     def test_non_agent_check_does_not_probe_review_tools(self):
         with mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'fixture')) as probe:
             self.engine.check('notes')
