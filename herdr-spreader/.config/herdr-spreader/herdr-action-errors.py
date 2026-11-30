@@ -84,10 +84,12 @@ def log_line(line):
     if match := LEVEL_PREFIX.match(line):
         name = match[3].lower()
         level = 'Error' if name in ('error', 'fatal') else 'Warn' if name.startswith('warn') else 'Info'
+        # Align messages after the longest standard label ("Error:").
         # Leave separator whitespace outside the styled span.
         prefix = match[0].rstrip()
-        return line, prefix, level
-    return 'Info: ' + line, 'Info:', 'Info'
+        padding = ' ' * max(1, len('Error: ') - len(prefix))
+        return prefix + padding + line[match.end():], prefix, level
+    return 'Info:  ' + line, 'Info:', 'Info'
 
 
 def styled_line(line):

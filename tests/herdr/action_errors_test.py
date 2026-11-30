@@ -40,11 +40,24 @@ class LogLevelTests(unittest.TestCase):
         for label, rgb in [('Error', '243;139;168'), ('Warn', '250;179;135'), ('Info', '249;226;175')]:
             with self.subTest(label=label):
                 self.assertEqual(self.module.format_log_text(f'{label}: message', color=True),
-                                 f'\x1b[1;38;2;{rgb}m{label}:\x1b[0m message')
+                                 f'\x1b[1;38;2;{rgb}m{label}:\x1b[0m' + ' ' * (6 - len(label)) + 'message')
 
     def test_plain_output_has_levels_without_ansi(self):
         self.assertEqual(self.module.format_log_text('ordinary message\n\nWarning: caution\n', color=False),
-                         'Info: ordinary message\n\nWarning: caution\n')
+                         'Info:  ordinary message\n\nWarning: caution\n')
+
+    def test_log_messages_align_after_severity_labels(self):
+        for label in ('Error', 'Info', 'Warn'):
+            for separator in (' ', '  ', '    '):
+                with self.subTest(label=label, separator=separator):
+                    expected = f'{label}:' + ' ' * (6 - len(label)) + 'message'
+                    self.assertEqual(self.module.format_log_text(f'{label}:{separator}message', color=False), expected)
+                    self.assertEqual(self.module.popup_rows(f'{label}:{separator}message', 80),
+                                     [(expected, [(0, len(label) + 1, label)])])
+
+    def test_implicit_info_prefix_keeps_message_indentation_and_blank_lines(self):
+        self.assertEqual(self.module.format_log_text('  indented\n\n', color=False),
+                         'Info:    indented\n\n')
 
     def test_untrusted_ansi_is_removed_before_adding_our_styles(self):
         result = self.module.format_log_text('\x1b[1;31mError: bad\x1b[0m\x1b]52;c;evil\x07', color=True)
@@ -577,8 +590,8 @@ class ReporterTests(unittest.TestCase):
             self.module.show_log(self.log)
         rendered = output.getvalue()
         self.assertIn('\x1b[1;38;2;243;139;168mError:\x1b[0m broken', rendered)
-        self.assertIn('\x1b[1;38;2;250;179;135mWarn:\x1b[0m caution', rendered)
-        self.assertIn('\x1b[1;38;2;249;226;175mInfo:\x1b[0m details', rendered)
+        self.assertIn('\x1b[1;38;2;250;179;135mWarn:\x1b[0m  caution', rendered)
+        self.assertIn('\x1b[1;38;2;249;226;175mInfo:\x1b[0m  details', rendered)
         self.assertEqual(self.log.read_text(), 'Error: broken\nWarn: caution\nInfo: details\n')
 
     def test_log_view_respects_no_color(self):
