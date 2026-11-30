@@ -95,6 +95,34 @@ or a sandbox. The worker skips the parent check. Check mode does not test provid
 login or Kubernetes access. Build-pane guest tools remain the golden image and
 labctl's responsibility; no image is rebuilt by host-tool provisioning.
 
+## Build-pane reconnect history
+
+Creation and Attach share a pane-session command generator. Each host pane gets
+an immediately flushed, owner-only history under
+`~/.local/state/herdr-spreader/<TICKET>.pane-history/<pane>.zsh_history`.
+Up Arrow recalls the exact `exec_agent_sandbox` command with an explicit Incus
+project and guest working directory. Returning from an attachment keeps the
+original host shell/history context; creation retries do not erase these files.
+
+Guest histories are separate under
+`~/.local/state/labctl/pane-history/<ticket>/<pane>/history` (or `bash-history`
+for legacy Bash/debug sessions). The latest seeded command is recalled first:
+
+| Pane | Seeds, oldest to newest |
+| --- | --- |
+| Monitor | Configured all-service tail/Loggo command with the RAM-template wrapper |
+| LazyDocker | `lazydocker` |
+| Database | `make setup-config-db` |
+| Platform | `make build-tagging`, `make start-tagging` |
+| App | `make start-infra`, `make build-services`, `make start-services` |
+
+Monitor/LazyDocker retain their startup behavior and return to a guest shell
+when exited. Build/setup/start seeds are **not** automatically executed.
+Existing history is preserved. Token assignments and template contents must not
+be written to history. A small validated public helper is installed at guest
+setup/attach time; this does not rebuild the golden image. Busy panes are not
+interrupted to apply new history settings—activation occurs on safe reattach.
+
 ## Scoped quick-action setup
 
 All configured quick actions enter `action-bootstrap.sh` before the existing error

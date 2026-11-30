@@ -115,7 +115,7 @@ elif command == ('pane', 'run'):
         sys.exit(1)
     if fixture.get('returns_to_shell') != args[2]:
         import shlex
-        instance = shlex.split(args[3])[1]
+        instance = shlex.split('exec_agent_sandbox' + args[3].rsplit('exec_agent_sandbox', 1)[1])[1]
         Path(os.environ['ATTACH_ARMED'] + args[2] + '-attached').write_text(instance)
 else:
     raise AssertionError('unexpected CLI mutation: ' + repr(args))
@@ -136,6 +136,12 @@ class SandboxAttachTests(unittest.TestCase):
         cli = self.bin / 'herdr'
         cli.write_text(FAKE_CLI)
         cli.chmod(0o700)
+        installer_boundary = self.bin / 'sg'
+        installer_boundary.write_text('#!/bin/sh\nexit 0\n')
+        installer_boundary.chmod(0o700)
+        config = self.home / '.config/labctl/config.env'
+        config.parent.mkdir(parents=True)
+        config.write_text('LABCTL_INCUS_PROJECT=agent-sandbox\n')
         self.calls_path = self.root / 'calls.jsonl'
         self.fixture_path = self.root / 'fixture.json'
         self.registry_path = self.root / 'state/labctl/sandboxes.json'
@@ -243,6 +249,10 @@ class SandboxAttachTests(unittest.TestCase):
                 summary = '5 pane(s) attached; 0 failed' if expected_status == 0 else '0 pane(s) attached; 5 failed'
                 self.assertIn(summary, output.getvalue())
 
+    @staticmethod
+    def reconnect_args(text):
+        return shlex.split('exec_agent_sandbox' + text.rsplit('exec_agent_sandbox', 1)[1])
+
     def test_discovers_build_by_label_and_resets_vi_mode_before_each_exact_attach(self):
         self.fixture['panes'].reverse()
         self.fixture['panes'][-2]['label'] = 'Monitor - 192.0.2.10'
@@ -252,18 +262,21 @@ class SandboxAttachTests(unittest.TestCase):
         self.assertIn('number 2', result.stdout)
         writes = self.writes()
         self.assertEqual(len(writes), 20)
-        expected = [MONITOR, 'lazydocker',
-                    f'cd {shlex.quote(str(self.project / "db/scripts/development"))} && exec bash -l',
-                    f'cd {shlex.quote(str(self.project / "platform/scripts/development"))} && exec bash -l',
-                    f'cd {shlex.quote(str(self.project / "app/scripts/development"))} && exec bash -l']
-        for index, guest in enumerate(expected):
+        expected = [[MONITOR], ['lazydocker'], ['make setup-config-db'],
+                    ['make build-tagging', 'make start-tagging'],
+                    ['make start-infra', 'make build-services', 'make start-services']]
+        for index, seeds in enumerate(expected):
             pane = f'wRepair:p{index + 2}'
             self.assertEqual(writes[index * 4:index * 4 + 3], [
                 ['pane', 'send-keys', pane, 'esc'], ['pane', 'send-keys', pane, 'i'],
                 ['pane', 'send-keys', pane, 'ctrl+u']])
             run = writes[index * 4 + 3]
             self.assertEqual(run[:3], ['pane', 'run', pane])
-            self.assertEqual(shlex.split(run[3]), ['exec_agent_sandbox', 'abc-20130', '--command', guest])
+            args = self.reconnect_args(run[3])
+            self.assertEqual(args[:4], ['exec_agent_sandbox', 'abc-20130', 'agent-sandbox', '--command'])
+            guest = shlex.split(args[4])
+            self.assertEqual([guest[i+1] for i, value in enumerate(guest) if value == '--history'], seeds)
+            self.assertIn('fc -W', run[3])
 
     def test_review_build_tab_uses_discovered_number_not_label_prefix_or_tab_position(self):
         self.registry['sandboxes'] = {'review-abc-18711': {'status': 'created'}}
@@ -281,7 +294,7 @@ class SandboxAttachTests(unittest.TestCase):
         self.assertIn('number 7', result.stdout)
         self.assertIn('4 - Build', result.stdout)
         for run in self.writes()[3::4]:
-            self.assertEqual(shlex.split(run[3])[1], 'review-abc-18711')
+            self.assertEqual(self.reconnect_args(run[3])[1], 'review-abc-18711')
 
     def test_ambiguous_workspace_requires_explicit_selector_and_form_string_is_supported(self):
         self.fixture['workspaces'].append({'workspace_id': 'wDuplicate', 'label': 'ABC-20130 - another'})
@@ -455,8 +468,14 @@ class SandboxAttachTests(unittest.TestCase):
                 os.write(terminal, b''.join(mapping[key] for key in args[3:]))
                 return {}
             if operation == ('pane', 'run'):
+                previous = result_file.read_bytes().count(b'\0') if result_file.exists() else 0
                 os.write(terminal, b'\x1b[200~' + args[3].encode() + b'\x1b[201~\r')
-                drain(0.1)
+                deadline = time.monotonic() + 4
+                while time.monotonic() < deadline:
+                    drain(0.05)
+                    if result_file.exists() and result_file.read_bytes().count(b'\0') >= previous + 4:
+                        break
+                self.assertGreaterEqual(result_file.read_bytes().count(b'\0'), previous + 4)
                 launched.add(args[2])
                 return {}
             raise AssertionError(args)
@@ -476,9 +495,11 @@ class SandboxAttachTests(unittest.TestCase):
             drain(0.3)
             self.assertTrue(result_file.exists(), 'zsh never invoked exec_agent_sandbox: batched Escape corrupted spaces')
             arguments = result_file.read_bytes().split(b'\0')[:-1]
-            self.assertEqual(len(arguments), 15)
-            self.assertEqual(arguments[:3], [b'abc-20130', b'--command', MONITOR.encode()])
-            self.assertEqual(arguments[3:6], [b'abc-20130', b'--command', b'lazydocker'])
+            self.assertEqual(len(arguments), 20)
+            self.assertEqual(arguments[:3], [b'abc-20130', b'agent-sandbox', b'--command'])
+            self.assertIn(MONITOR, shlex.split(arguments[3].decode()))
+            self.assertEqual(arguments[4:7], [b'abc-20130', b'agent-sandbox', b'--command'])
+            self.assertIn('lazydocker', shlex.split(arguments[7].decode()))
         finally:
             process.kill()
             process.wait(timeout=3)
@@ -535,19 +556,11 @@ class SandboxAttachTests(unittest.TestCase):
                         pane['cwd'] = str(project)
                 result = self.run_attach(ticket)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                runs = [shlex.split(args[3]) for args in self.writes()[3::4]]
-                self.assertEqual(runs[2], [
-                    'exec_agent_sandbox', ticket.lower(), '--command',
-                    f'cd {shlex.quote(str(mono_root / "db/scripts/development"))} && exec bash -l',
-                ])
-                self.assertEqual(runs[3], [
-                    'exec_agent_sandbox', ticket.lower(), '--command',
-                    f'cd {shlex.quote(str(mono_root / "platform/scripts/development"))} && exec bash -l',
-                ])
-                self.assertEqual(runs[4], [
-                    'exec_agent_sandbox', ticket.lower(), '--command',
-                    f'cd {shlex.quote(str(mono_root / "app/scripts/development"))} && exec bash -l',
-                ])
+                runs = [self.reconnect_args(args[3]) for args in self.writes()[3::4]]
+                for index, relative in [(2, 'db/scripts/development'), (3, 'platform/scripts/development'), (4, 'app/scripts/development')]:
+                    self.assertEqual(runs[index][:4], ['exec_agent_sandbox', ticket.lower(), 'agent-sandbox', '--command'])
+                    guest = shlex.split(runs[index][4])
+                    self.assertEqual(guest[guest.index('--cwd')+1], str(mono_root / relative))
 
     def test_missing_monitor_pane_is_recreated_and_attached_when_other_build_panes_valid(self):
         self.registry['sandboxes']['abc-20130']['ip'] = '10.77.10.13'
@@ -577,7 +590,10 @@ class SandboxAttachTests(unittest.TestCase):
         runs = [args for args in self.writes() if args[:2] == ['pane', 'run']]
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0][2], 'wRepair:pRecreated')
-        self.assertEqual(shlex.split(runs[0][3]), ['exec_agent_sandbox', 'abc-20130', '--command', MONITOR])
+        host = self.reconnect_args(runs[0][3])
+        self.assertEqual(host[:4], ['exec_agent_sandbox', 'abc-20130', 'agent-sandbox', '--command'])
+        guest = shlex.split(host[4])
+        self.assertEqual(guest[guest.index('--history')+1], MONITOR)
 
 
 if __name__ == '__main__':

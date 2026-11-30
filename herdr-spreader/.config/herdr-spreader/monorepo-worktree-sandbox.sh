@@ -208,6 +208,7 @@ bootstrap_sandbox() {
 	printf '%s\n' 'SANDBOX_BOOTSTRAP_STARTED'
 	printf '→ Creating sandbox %s…\n' "$ticket"
 	run_labctl create || return 1
+	python3 "${spreader_dir}/install-pane-shell.py" --project "$(run_labctl_without_ticket instance-project)" --instance "$normalized_ticket" || return 1
 	publish_monitor_label || return 1
 	instance_user=$(run_labctl_without_ticket instance-user) || return 1
 	[[ $instance_user =~ ^[a-z_][a-z0-9_-]*$ ]] || {
@@ -247,7 +248,8 @@ prepare_state() {
 	mkdir -p "$state_dir"
 	: >"$state_log"
 	rm -f -- "$bootstrap_ready_file" "$monitor_pane_file"
-	rm -rf -- "$stage_dir" "${state_dir}/${ticket}.pane-history"
+	# Keep pane-local reconnect histories across sandbox/workspace retries.
+	rm -rf -- "$stage_dir"
 	mkdir -m 0700 "$stage_dir"
 	local stage
 	for stage in shared db platform-build platform-start app-build app-infra app-services; do
@@ -276,20 +278,21 @@ instance_user_setup() {
 	printf '%s\n' "$setup"
 }
 
+pane_session_command() {
+	python3 "$(dirname "${BASH_SOURCE[0]}")/pane-history.py" --emit guest \
+		--ticket "$normalized_ticket" --pane "$1" --cwd "$2" --monitor "${3:-}"
+}
+
 pane_history_command() {
-	local guest_command=$1 quoted_guest_command command
-	quoted_guest_command=${guest_command//\'/\'\\\'\'}
-	printf -v command "exec_agent_sandbox %q --command '%s'" "$normalized_ticket" "$quoted_guest_command"
-	printf '%s\n' "$command"
+	local guest_command=$1 project
+	project=$("$labctl" instance-project) || return 1
+	python3 "$(dirname "${BASH_SOURCE[0]}")/pane-history.py" --emit host \
+		--ticket "$normalized_ticket" --pane db --project "$project" --command "$guest_command"
 }
 
 pane_history_setup_command() {
-	local pane_name=$1 history_dir history_file command
-	[[ $pane_name =~ ^[a-z][a-z0-9-]*$ ]] || return 1
-	history_dir="${state_dir}/${ticket}.pane-history"
-	history_file="${history_dir}/${pane_name}.zsh_history"
-	printf -v command 'mkdir -p %q; fc -p %q' "$history_dir" "$history_file"
-	printf '%s\n' "$command"
+	python3 "$(dirname "${BASH_SOURCE[0]}")/pane-history.py" --emit setup \
+		--ticket "$ticket" --pane "$1" --state "$state_dir" --command "$2"
 }
 
 bootstrap_ready_command() {
@@ -305,14 +308,14 @@ ready_guest_command() {
 	local pane_name=$1 guest_command=$2 readiness history_command history_setup bootstrap_ready setup command
 	# shellcheck disable=SC2016 # The generated pane expands its resolved project at runtime.
 	printf -v readiness 'incus --project "$instance_project" exec %q -- true' "$normalized_ticket"
-	history_command=$(pane_history_command "$guest_command")
-	history_setup=$(pane_history_setup_command "$pane_name")
+	history_command=$(pane_history_command "$guest_command") || return 1
+	history_setup=$(pane_history_setup_command "$pane_name" "$history_command") || return 1
 	bootstrap_ready=$(bootstrap_ready_command)
 	setup=$(instance_user_setup)
-	# Each Build pane gets an isolated zsh history context. `print -s` runs only
+	# Each Build pane gets an isolated zsh history context. The raw seed is written only
 	# after complete bootstrap success, so Up Arrow reconnects the same pane.
-	printf -v command '%s; export instance_user instance_project; until sg incus-admin -c %q; do sleep 0.2; done; %s; %s; print -s -- %q; %s || { printf %q >&2; exec zsh; }' \
-		"$setup" "$readiness" "$bootstrap_ready" "$history_setup" "$history_command" "$history_command" 'Sandbox attachment exited; inspect the command above.\n'
+	printf -v command '%s; export instance_user instance_project; until sg incus-admin -c %q; do sleep 0.2; done; %s; %s && %s || printf %q >&2' \
+		"$setup" "$readiness" "$bootstrap_ready" "$history_setup" "$history_command" 'Sandbox attachment or history setup failed; inspect the output above.\n'
 	printf '%s\n' "$command"
 }
 
@@ -321,7 +324,7 @@ monitor_command() {
 	# The guest log stream is project-specific: MONOREPO_MONITOR_COMMAND runs in
 	# the sandbox (e.g. tail -F of service logs piped to a formatter).
 	guest_command=$(private_env MONOREPO_MONITOR_COMMAND) || return 1
-	pane_command=$(ready_guest_command monitor "$guest_command")
+	pane_command=$(ready_guest_command monitor "$(pane_session_command monitor "$mono_dir" "$guest_command")") || return 1
 	# shellcheck disable=SC2016 # The generated Build-pane command owns its tail process.
 	printf -v command 'tail -n +1 -F %q & log_pid=$!; trap %q EXIT; until rg -Fxq %q %q; do if rg -Fxq %q %q; then kill "$log_pid" 2>/dev/null || true; wait "$log_pid" 2>/dev/null || true; printf %q >&2; exec zsh; fi; sleep 1; done; %s' \
 		"$state_log" 'kill "$log_pid" 2>/dev/null || true' 'SANDBOX_BOOTSTRAP_SUCCESS' "$state_log" 'SANDBOX_BOOTSTRAP_FAILED' "$state_log" 'Sandbox bootstrap failed; inspect the log above.\n' "$pane_command"
@@ -336,7 +339,7 @@ stage_pane_command() {
 	done
 	ready=$(stage_marker_path "$final_stage" ready)
 	failed=$(stage_marker_path "$final_stage" failed)
-	pane_command=$(ready_guest_command "$pane_name" "cd $(printf '%q' "$directory") && exec bash -l")
+	pane_command=$(ready_guest_command "$pane_name" "$(pane_session_command "$pane_name" "$directory")") || return 1
 	# shellcheck disable=SC2016 # Pane tails all owned stage logs, then opens the guest directory after the final stage succeeds.
 	printf -v command 'tail -q -n +1 -F%s & stage_log_pid=$!; trap %q EXIT; until [[ -f %q || -f %q ]]; do sleep 0.2; done; if [[ -f %q ]]; then printf %q >&2; exec zsh; fi; kill "$stage_log_pid" 2>/dev/null || true; wait "$stage_log_pid" 2>/dev/null || true; %s' \
 		"$logs" 'kill "$stage_log_pid" 2>/dev/null || true' "$ready" "$failed" "$failed" "Stage ${final_stage} failed; inspect the stage logs above.\n" "$pane_command"
@@ -416,7 +419,7 @@ create_workspace() {
 	platform_dir=$(private_env MONOREPO_PLATFORM_DIR) || return 1
 	app_dir=$(private_env MONOREPO_APP_DIR) || return 1
 	monitor=$(monitor_command)
-	lazydocker=$(ready_guest_command lazydocker 'lazydocker')
+	lazydocker=$(ready_guest_command lazydocker "$(pane_session_command lazydocker "$mono_dir")") || return 1
 	db=$(stage_pane_command db db "${mono_dir}/${db_dir}" db)
 	platform=$(stage_pane_command platform platform-start "${mono_dir}/${platform_dir}" platform-build platform-start)
 	app=$(stage_pane_command app app-services "${mono_dir}/${app_dir}" app-build app-infra app-services)
