@@ -17,6 +17,52 @@ SPEC.loader.exec_module(MODULE)
 
 
 class DeliveryTests(unittest.TestCase):
+    def test_subprocess_failure_is_classified_without_provider_output(self):
+        token = secrets.token_urlsafe(32)
+        cases = [
+            (b'gpg: decryption failed: No secret key', 'missing-secret-key'),
+            (b'gpg: Sorry, we are in batchmode - cannot get input', 'interaction-required'),
+            (b'gpg: Permission denied', 'permission-denied'),
+            (b'gpg: decryption failed: No pinentry', 'interaction-required'),
+            (b'gpg: Inappropriate ioctl for device', 'tty-unavailable'),
+            (b'gpg: decryption failed: No data', 'decryption-failed'),
+            (b'is not in the password store.', 'missing-store-entry'),
+            (b'unrecognized provider failure', 'unclassified'),
+        ]
+        for stderr, category in cases:
+            with self.subTest(category=category), \
+                    patch.object(MODULE.subprocess, 'run', return_value=SimpleNamespace(
+                        returncode=2, stdout=token.encode(), stderr=stderr + token.encode())), \
+                    patch.object(MODULE.sys, 'stderr', io.StringIO()) as output:
+                try:
+                    MODULE.run(['/usr/bin/pass', 'show', 'private/reference'])
+                except ValueError as error:
+                    MODULE.report_failure(error)
+                message = output.getvalue()
+                self.assertIn('category=' + category, message)
+                self.assertIn('exit=2', message)
+                self.assertNotIn(token, message)
+                self.assertNotIn('private/reference', message)
+                self.assertNotIn(stderr.decode(), message)
+
+    def test_failure_diagnostic_reports_location_without_private_details(self):
+        token = secrets.token_urlsafe(32)
+        with patch.object(MODULE.sys, 'stderr', io.StringIO()) as output, \
+                patch.object(MODULE.subprocess, 'run', side_effect=ValueError('private command: ' + token)):
+            try:
+                MODULE.run(['/private/command', token])
+            except ValueError as error:
+                reporter = getattr(MODULE, 'report_failure', None)
+                self.assertTrue(callable(reporter), 'safe failure reporter is missing')
+                if callable(reporter):
+                    reporter(error)
+        message = output.getvalue()
+        self.assertIn('ValueError', message)
+        self.assertIn('run:', message)
+        self.assertIn('credential values suppressed', message)
+        self.assertNotIn(token, message)
+        self.assertNotIn('private command', message)
+
     def test_template_readback_checks_uid_and_digest_without_contents(self):
         value = b'synthetic-private-template'
         calls = []

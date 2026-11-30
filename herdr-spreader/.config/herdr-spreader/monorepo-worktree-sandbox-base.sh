@@ -13,8 +13,8 @@
 #               <MULTIREPO_EXTRA_REPO>/            extra repo worktree
 #               .agents .claude                    combined skills, symlinked at the parent
 #
-# Branch <owner>/<ticket> is created from origin/<branch> and its upstream is
-# set to origin/main. MULTIREPO_WORKSPACE=true selects the multirepo layout.
+# Branch <owner>/<ticket> is created from and tracks origin/<branch>.
+# MULTIREPO_WORKSPACE=true selects the multirepo layout.
 set -euo pipefail
 
 # shellcheck source=/dev/null
@@ -188,10 +188,6 @@ else
 		printf 'Error: origin/%s does not exist in %s\n' "$BASE_BRANCH" "$MONO_NAME" >&2
 		exit 1
 	}
-	git -C "$BARE_REPO" show-ref --verify --quiet refs/remotes/origin/main || {
-		echo "Error: origin/main does not exist in ${MONO_NAME}" >&2
-		exit 1
-	}
 	mkdir -p -- "$(dirname "$MONO_DIR")"
 	if [[ ${MONO_REVIEW_MODE:-false} == true ]]; then
 		# Review: check out the PR branch itself (tracking origin/<branch>); no private branch.
@@ -217,9 +213,9 @@ else
 			echo "→ Resuming existing branch '${NEW_BRANCH}' at ${MONO_DIR} without resetting commits…"
 			git -C "$BARE_REPO" worktree add "$MONO_DIR" "$NEW_BRANCH"
 		else
-			echo "→ Creating worktree '${NEW_BRANCH}' (from 'origin/${BASE_BRANCH}', tracking origin/main) at ${MONO_DIR}…"
+			echo "→ Creating worktree '${NEW_BRANCH}' (from and tracking 'origin/${BASE_BRANCH}') at ${MONO_DIR}…"
 			git -C "$BARE_REPO" worktree add --no-track -b "$NEW_BRANCH" "$MONO_DIR" "refs/remotes/origin/${BASE_BRANCH}"
-			git -C "$MONO_DIR" branch --set-upstream-to=origin/main "$NEW_BRANCH"
+			git -C "$MONO_DIR" branch --set-upstream-to="origin/${BASE_BRANCH}" "$NEW_BRANCH"
 		fi
 	fi
 fi

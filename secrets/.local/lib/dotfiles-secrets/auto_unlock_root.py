@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Root-owned, argument-restricted GPG cache loader. Never output an unlock secret."""
+import fcntl
 import json
 import os
 import pwd
@@ -8,11 +9,31 @@ import resource
 import stat
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 STORE = Path('/var/lib/dotfiles-secrets-auto-unlock')
 NAME = 'dotfiles-gpg-unlock'
 PRESET = '/usr/lib/gnupg/gpg-preset-passphrase'
+
+
+@contextmanager
+def user_unlock_lock(uid):
+    # The caller validates the root-owned STORE directory before taking this
+    # lock. Keep it through decryption and cache preset: parallel TPM-backed
+    # systemd-creds decrypt calls can exceed their individual timeouts.
+    if not isinstance(uid, int) or uid <= 0:
+        raise ValueError('invalid unlock UID')
+    fd = os.open(STORE / f'{uid}.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077 or info.st_nlink != 1):
+            raise ValueError('unsafe unlock lock')
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def validate_payload(data, uid):
@@ -68,6 +89,11 @@ def main():
     info = STORE.stat()
     if info.st_uid != 0 or info.st_mode & 0o077:
         raise ValueError('credential directory must be root-owned mode 0700')
+    with user_unlock_lock(uid):
+        return unlock_user(mode, user, uid)
+
+
+def unlock_user(mode, user, uid):
     target = STORE / (str(uid) + '.cred')
     if mode == ['--status']:
         print(json.dumps({'enrolled': target.is_file() and not target.is_symlink()}))

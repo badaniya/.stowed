@@ -85,6 +85,37 @@ class MonoContextTests(unittest.TestCase):
         self.assertEqual((skills / 'shared/references/ps.md').read_text(), 'PS reference')
         self.assertEqual((project / '.claude/skills').resolve(), skills.resolve())
 
+    def test_release_worktree_tracks_selected_base_without_requiring_main(self):
+        seed = self.root / 'seed'
+        release = 'release/25.17.0'
+        self.run_command('git', '-C', seed, 'checkout', '-qb', release)
+        self.put(seed / 'release.txt', 'release-only commit')
+        self.run_command('git', '-C', seed, 'add', '.')
+        self.run_command('git', '-C', seed, 'commit', '-qm', 'release baseline')
+        bare = self.workspace / 'master/mono-repo'
+        self.run_command('git', '-C', seed, 'push', str(bare), release)
+        self.run_command('git', '-C', bare, 'symbolic-ref', 'HEAD', f'refs/heads/{release}')
+        self.run_command('git', '-C', bare, 'branch', '-D', 'main')
+        self.run_command('git', '-C', seed, 'branch', '-D', 'main')
+        self.run_command('bash', self.scripts / 'monorepo-worktree-sandbox-base.sh',
+                         'ABC-990001', 'origin/' + release)
+        project = self.workspace / 'ABC-990001'
+        self.assertEqual(self.run_command('git', '-C', project, 'rev-parse', 'HEAD').stdout,
+                         self.run_command('git', '-C', project, 'rev-parse', 'origin/' + release).stdout)
+        self.assertEqual(self.run_command('git', '-C', project, 'rev-parse',
+                                         '--symbolic-full-name', '@{upstream}').stdout.strip(),
+                         'refs/remotes/origin/' + release)
+
+    def test_reuse_preserves_existing_upstream(self):
+        self.launch()
+        project = self.workspace / 'ABC-990001'
+        self.run_command('git', '-C', project, 'branch', 'published-ticket', 'HEAD')
+        self.run_command('git', '-C', project, 'branch', '--set-upstream-to=published-ticket')
+        self.launch()
+        self.assertEqual(self.run_command('git', '-C', project, 'rev-parse',
+                                         '--symbolic-full-name', '@{upstream}').stdout.strip(),
+                         'refs/heads/published-ticket')
+
     def test_existing_ticket_branch_is_resumed_without_resetting_commits(self):
         seed = self.root / 'seed'
         branch = 'tester/ABC-990001'

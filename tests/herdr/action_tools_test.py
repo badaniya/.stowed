@@ -170,12 +170,39 @@ class ActionToolTests(unittest.TestCase):
         self.assertTrue(self.engine.tooling.env['PATH'].startswith('/usr/bin'))
         self.assertEqual(self.engine.tooling.env['MISE_AUTO_INSTALL'], '0')
 
-    def test_readonly_missing_is_reported_without_lock_or_install(self):
+    def test_exposure_action_declares_dialog_in_shared_bootstrap_scope(self):
+        scope = self.engine.scope('exposure-menu')
+        self.assertIn('dialog', scope['tools'])
+        self.assertTrue(scope['readonly'])
+        self.assertIn({'pattern': 'sandbox-exposure.toml', 'scope': 'exposure-menu'},
+                      self.engine.manifest['routes'])
+        action = ROOT / 'herdr/.config/herdr/plugins/config/cloudmanic.herdr-plus/quick-actions/sandbox-exposure.toml'
+        config = self.module.tomllib.loads(action.read_text())
+        self.assertIn('action-bootstrap.sh --scope exposure-menu --', config['command'])
+
+    def test_exposure_checks_dialog_executable_and_version(self):
+        for binary, runnable in [(None, False), ('/fixture/dialog', False), ('/fixture/dialog', True)]:
+            with self.subTest(binary=binary, runnable=runnable), \
+                    mock.patch.object(self.engine, 'requirements', return_value={'dialog'}), \
+                    mock.patch.object(self.engine.tooling, 'check', return_value=[]), \
+                    mock.patch.object(self.engine.tooling, 'executable', return_value=binary), \
+                    mock.patch.object(self.engine.tooling, 'probe', return_value=(runnable, 'fixture')) as probe:
+                rows = self.engine.check('exposure-menu')
+                row = next(row for row in rows if row['tool'] == 'dialog')
+                self.assertEqual(row['ok'], bool(binary) and runnable)
+                if binary:
+                    probe.assert_called_once_with([binary, '--version'])
+                else:
+                    probe.assert_not_called()
+
+    def test_readonly_missing_is_reported_without_lock_install_or_launch(self):
         with mock.patch.object(self.engine, 'check', return_value=[{'tool': 'dialog', 'ok': False}]), \
-                mock.patch.object(self.engine, 'install_missing') as install:
-            with self.assertRaises(RuntimeError):
-                self.engine.ensure('exposure-menu')
+                mock.patch.object(self.engine, 'install_missing') as install, \
+                mock.patch.object(self.module.os, 'execvpe') as launch:
+            with self.assertRaisesRegex(RuntimeError, 'dialog'):
+                self.engine.run('exposure-menu', ['bash', 'sandbox-exposure.sh', 'list'])
             install.assert_not_called()
+            launch.assert_not_called()
         self.assertFalse((self.home / '.local/state').exists())
 
     def test_setup_rechecks_and_is_noop_when_healthy(self):

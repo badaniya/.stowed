@@ -15,10 +15,28 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+class CredentialOperationError(ValueError):
+    def __init__(self, returncode, stderr):
+        super().__init__('credential operation failed; values suppressed')
+        self.returncode = int(returncode)
+        # Only fixed labels leave this classifier, never provider text.
+        text = (stderr or b'').lower()
+        categories = (
+            ('missing-secret-key', (b'no secret key',)),
+            ('permission-denied', (b'permission denied',)),
+            ('tty-unavailable', (b'inappropriate ioctl', b'cannot open /dev/tty')),
+            ('interaction-required', (b'no pinentry', b'batchmode', b'pinentry', b'no passphrase given')),
+            ('missing-store-entry', (b'not in the password store',)),
+            ('decryption-failed', (b'decryption failed',)),
+        )
+        self.category = next((name for name, patterns in categories if any(p in text for p in patterns)),
+                             'unclassified')
+
+
 def run(command, data=None, env=None):
     result = subprocess.run(command, input=data, env=env, capture_output=True, timeout=30)
     if result.returncode:
-        raise ValueError('credential operation failed; values suppressed')
+        raise CredentialOperationError(result.returncode, result.stderr)
     return result.stdout
 
 
@@ -175,9 +193,25 @@ def deliver(args):
     print('Pass-backed Git credential synchronized to sandbox memory; no values displayed')
 
 
+def report_failure(error):
+    # Never format the exception, source lines, locals, or subprocess output:
+    # all can contain credentials. Function/line locations identify the step.
+    locations = []
+    frame = error.__traceback__
+    while frame is not None:
+        if frame.tb_frame.f_code.co_filename == __file__:
+            locations.append(f'{frame.tb_frame.f_code.co_name}:{frame.tb_lineno}')
+        frame = frame.tb_next
+    location = ' > '.join(locations) or 'outside helper'
+    classification = (f'; exit={error.returncode}; category={error.category}'
+                      if isinstance(error, CredentialOperationError) else '')
+    print(f'labctl pass credential delivery failed ({type(error).__name__}; {location}{classification}); credential values suppressed',
+          file=sys.stderr)
+
+
 if __name__ == '__main__':
     try:
         main()
-    except Exception:
-        print('labctl pass credential delivery failed; credential values suppressed', file=sys.stderr)
+    except Exception as error:
+        report_failure(error)
         sys.exit(1)
