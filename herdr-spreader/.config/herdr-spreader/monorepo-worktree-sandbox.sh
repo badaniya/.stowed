@@ -92,11 +92,6 @@ monitor_pane_file="${state_log}.monitor-pane"
 	exit 1
 }
 
-# The mono base script is responsible for the worktree and aggregate context.
-if [[ $bootstrap_worker != true ]]; then
-	WS_DEFER_WORKSPACE=true bash "${spreader_dir}/monorepo-worktree-sandbox-base.sh" "${args[@]}"
-fi
-
 run_labctl() {
 	local command
 	printf -v command '%q ' "$labctl" "$@" "$ticket"
@@ -199,6 +194,17 @@ validate_monitor_configuration() {
 	local guest_command
 	guest_command=$(private_env MONOREPO_MONITOR_COMMAND) || return 1
 	printf '%s' "$guest_command" | python3 "${spreader_dir}/validate-monitor.py"
+}
+
+validate_pane_configuration() {
+	local key directory
+	for key in MONOREPO_DB_DIR MONOREPO_PLATFORM_DIR MONOREPO_APP_DIR; do
+		directory=$(private_env "$key") || return 1
+		[[ $directory != /* && /$directory/ != */../* && /$directory/ != */./* && $directory != *$'\n'* && $directory != *$'\r'* ]] || {
+			printf 'Error: %s must be a relative pane directory without traversal\n' "$key" >&2
+			return 1
+		}
+	done
 }
 
 bootstrap_sandbox() {
@@ -469,6 +475,10 @@ fi
 # Make state available before the Build top pane starts tailing it. Tabs are
 # usable immediately while the detached worker records the stage outcomes.
 validate_monitor_configuration || exit 1
+validate_pane_configuration || exit 1
+# Validate private launch inputs before touching any worktree/context trees.
+# The base creator safely resumes an existing branch/worktree without reset.
+WS_DEFER_WORKSPACE=true bash "${spreader_dir}/monorepo-worktree-sandbox-base.sh" "${args[@]}"
 prepare_state
 create_workspace
 start_bootstrap

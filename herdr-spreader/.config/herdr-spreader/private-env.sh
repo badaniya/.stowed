@@ -11,8 +11,18 @@ private_env() {
 	local key=$1 value file="${HOME}/.private_work.env" line
 	value=${!key:-}
 	if [[ -z $value && -r $file ]]; then
-		while IFS= read -r line; do
-			[[ $line =~ ^(export[[:space:]]+)?${key}=[\"\']?([^\"\']*)[\"\']?$ ]] && value=${BASH_REMATCH[2]}
+		while IFS= read -r line || [[ -n $line ]]; do
+			[[ $line =~ ^(export[[:space:]]+)?${key}=(.*)$ ]] || continue
+			value=${BASH_REMATCH[2]}
+			# Literal data, not shell code: remove only matching enclosing quotes.
+			# Preserve inner quotes, variables and command substitutions verbatim.
+			if [[ ${value:0:1} == '"' || ${value:0:1} == "'" ]]; then
+				[[ ${#value} -ge 2 && ${value: -1} == "${value:0:1}" ]] || {
+					printf 'Error: invalid enclosing quotes for %s in %s\n' "$key" "$file" >&2
+					return 1
+				}
+				value=${value:1:${#value}-2}
+			fi
 		done <"$file"
 	fi
 	[[ -n $value ]] || {
