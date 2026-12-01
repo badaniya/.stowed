@@ -297,9 +297,17 @@ connections or leases can time out. `resume` unfreezes the sandbox and records
 stack-oriented operations such as stop, restart, or snapshot restore, whose
 hooks need executing guest processes.
 
-Herdr's **Agent Sandbox: Control** menu places Pause and Resume after Restart and before
-snapshot operations. Both support single, multiple, or all registered targets,
-with the existing Enter confirmation and an additional warning for `all`.
+Herdr's **Agent Sandbox: Control** menu offers **Restart and Attach** immediately
+after Restart. It stops and starts each selected sandbox, then invokes the existing
+Attach helper to reconnect its Build panes. If stopping fails, that target is not
+started or attached; if starting fails, it is not attached. Attach failures are
+reported without preventing other selected targets from being attempted. Existing
+busy-pane and coding-agent safeguards remain in force. Plain Restart and the
+standalone **Agent Sandbox: Attach** action are unchanged.
+
+Pause and Resume follow Restart and Attach, before snapshot operations. These
+lifecycle controls support single, multiple, or all registered targets, with the
+existing Enter confirmation and an additional warning for `all`.
 
 `stop` preserves the sandbox, its IP reservation, and its private runtime for
 later `start`. `destroy --yes` removes the sandbox and its private runtime,

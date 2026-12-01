@@ -143,8 +143,78 @@ write_plan() {
 	chmod 0600 "$DIALOG_PLAN"
 }
 run_dialog() {
-	HOME="$TEST_ROOT/home" PATH="$TEST_ROOT/bin:$PATH" XDG_STATE_HOME="$TEST_ROOT/state" TEST_LOG="$LOG" "$DIALOG_SCRIPT" --plan "$DIALOG_PLAN"
+	PS1='fixture$ ' HOME="$TEST_ROOT/home" PATH="$TEST_ROOT/bin:$PATH" XDG_STATE_HOME="$TEST_ROOT/state" TEST_LOG="$LOG" "$DIALOG_SCRIPT" --plan "$DIALOG_PLAN"
 }
+
+# Run the real dialog and error reporter beside a synthetic Attach entrypoint.
+# No live panes or sandbox commands are touched by this suite.
+mkdir -p "$TEST_ROOT/dialog"
+cp "$DIALOG_SCRIPT" "$TEST_ROOT/dialog/agent-sandbox-control-dialog.sh"
+ln -s "$REPO_ROOT/herdr-spreader/.config/herdr-spreader/herdr-action-errors.py" "$TEST_ROOT/dialog/herdr-action-errors.py"
+DIALOG_SCRIPT="$TEST_ROOT/dialog/agent-sandbox-control-dialog.sh"
+cat >"$TEST_ROOT/dialog/agent-sandbox-attach.sh" <<'EOF_ATTACH'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# -eq 1 ]] || exit 2
+printf 'attach %s\n' "$1" >>"${TEST_LOG:?}"
+if [[ ${TEST_FAIL_ATTACH_FOR:-} == "$1" ]]; then
+	printf 'Error: fixture attach failure\n' >&2
+	exit 1
+fi
+EOF_ATTACH
+
+# The combined action restarts each target before invoking ordinary-user Attach.
+DIALOG_OUTPUT="$TEST_ROOT/dialog-output"
+for scope in explicit all; do
+	: >"$LOG"
+	write_plan "$scope" ABC-123 ABC-124
+	printf '5\n\n' | run_dialog >"$DIALOG_OUTPUT" 2>&1
+	assert_equals $'labctl stop ABC-123\nlabctl start ABC-123\nattach ABC-123\nlabctl stop ABC-124\nlabctl start ABC-124\nattach ABC-124' "$(rg '^(labctl|attach) ' "$LOG")"
+	rg -q '^  4\) Restart —' "$DIALOG_OUTPUT" || fail 'Restart moved unexpectedly'
+	rg -q '^  5\) Restart and Attach' "$DIALOG_OUTPUT" || fail 'combined operation is not immediately below Restart'
+	[[ $(rg -c '^sg ' "$LOG") == 4 ]] || fail 'Attach inherited privileged sg execution'
+	[[ ! -e $DIALOG_PLAN ]] || fail 'combined action left its plan'
+	if [[ $scope == all ]]; then
+		warning_line=$(rg -n 'WARNING:.*all registered sandboxes' "$DIALOG_OUTPUT" | cut -d: -f1)
+		prompt_line=$(rg -n 'Press Enter to continue' "$DIALOG_OUTPUT" | cut -d: -f1)
+		[[ $warning_line -lt $prompt_line ]] || fail 'combined all action omitted early warning'
+	fi
+done
+: >"$LOG"
+write_plan explicit MULTI-10-MONO
+printf '5\n\n' | run_dialog >"$DIALOG_OUTPUT" 2>&1
+assert_equals $'labctl stop MULTI-10-MONO\nlabctl start MULTI-10-MONO\nattach MULTI-10-MONO' "$(rg '^(labctl|attach) ' "$LOG")"
+
+for confirmation in eof escape nonempty; do
+	: >"$LOG"
+	write_plan explicit ABC-123
+	case $confirmation in
+	eof) printf '5\n' ;;
+	escape) printf '5\n\e\n' ;;
+	nonempty) printf '5\nno\n' ;;
+	esac | run_dialog >"$DIALOG_OUTPUT" 2>&1
+	[[ ! -s $LOG && ! -e $DIALOG_PLAN ]] || fail 'unconfirmed combined action performed work or leaked a plan'
+done
+
+for stage in stop start attach; do
+	: >"$LOG"
+	write_plan explicit ABC-123 ABC-124
+	attach_failure=''
+	if [[ $stage == attach ]]; then
+		attach_failure=ABC-123
+	fi
+	printf '5\n\n' | TEST_FAIL_ACTION="$stage" TEST_FAIL_ACTION_FOR=ABC-123 TEST_FAIL_ATTACH_FOR="$attach_failure" run_dialog >"$DIALOG_OUTPUT" 2>&1
+	first=$'labctl stop ABC-123'
+	[[ $stage == stop ]] || first+=$'\nlabctl start ABC-123'
+	[[ $stage != attach ]] || first+=$'\nattach ABC-123'
+	assert_equals "$first"$'\nlabctl stop ABC-124\nlabctl start ABC-124\nattach ABC-124' "$(rg '^(labctl|attach) ' "$LOG")"
+	rg -Fq 'Summary: 1 lifecycle action(s) failed' "$DIALOG_OUTPUT" || fail 'combined failure summary is inaccurate'
+	rg -q "Sandbox Control: $stage ABC-123" "$TEST_ROOT/state/herdr/action-errors/"*.json || fail 'combined failure was not captured'
+done
+: >"$LOG"
+write_plan explicit ABC-999 ABC-124
+printf '5\n\n' | run_dialog >"$DIALOG_OUTPUT" 2>&1
+assert_equals $'labctl stop ABC-124\nlabctl start ABC-124\nattach ABC-124' "$(rg '^(labctl|attach) ' "$LOG")"
 
 # ABC-123,ABC-124 creates one ordered plan and one focused sibling pane.
 : >"$LOG"
@@ -169,7 +239,7 @@ assert_equals 1 "$(rg -c '^labctl status MULTI-10-MONO$' "$LOG")" 'monorepo targ
 # Every lifecycle control accepts both nested multirepo -MONO aliases and review
 # monorepos. The backend is a fixture: no real sandbox state is changed.
 for mono_ticket in MULTI-10-MONO REVIEW-DEF-42; do
-	for operation_spec in '1 status' '2 start' '3 stop' '4 restart' '5 pause' '6 resume'; do
+	for operation_spec in '1 status' '2 start' '3 stop' '4 restart' '6 pause' '7 resume'; do
 		read -r selection action <<<"$operation_spec"
 		: >"$LOG"
 		write_plan explicit "$mono_ticket"
@@ -183,18 +253,18 @@ for mono_ticket in MULTI-10-MONO REVIEW-DEF-42; do
 	done
 	: >"$LOG"
 	write_plan explicit "$mono_ticket"
-	printf '7\nBefore-Fix\n\n' | run_dialog >"$TEST_ROOT/mono-dialog-output"
+	printf '8\nBefore-Fix\n\n' | run_dialog >"$TEST_ROOT/mono-dialog-output"
 	assert_equals "incus --project test-project snapshot create ${mono_ticket,,} Before-Fix" "$(rg '^incus ' "$LOG")"
 
 	: >"$LOG"
 	write_plan explicit "$mono_ticket"
-	printf '8\n1\n\n' | TEST_SNAPSHOT_JSON='[{"name":"Before-Fix","created_at":"2026-10-22T12:30:00Z"}]' run_dialog >"$TEST_ROOT/mono-dialog-output"
+	printf '9\n1\n\n' | TEST_SNAPSHOT_JSON='[{"name":"Before-Fix","created_at":"2026-10-22T12:30:00Z"}]' run_dialog >"$TEST_ROOT/mono-dialog-output"
 	assert_equals "labctl instance-project"$'\n'"labctl stop $mono_ticket"$'\n'"labctl start $mono_ticket" "$(rg '^labctl ' "$LOG")"
 	assert_equals "incus --project test-project snapshot list ${mono_ticket,,} --format json"$'\n'"incus --project test-project snapshot restore ${mono_ticket,,} Before-Fix" "$(rg '^incus ' "$LOG")"
 
 	: >"$LOG"
 	write_plan explicit "$mono_ticket"
-	printf '9\n%s\n' "$mono_ticket" | run_dialog >"$TEST_ROOT/mono-dialog-output"
+	printf '10\n%s\n' "$mono_ticket" | run_dialog >"$TEST_ROOT/mono-dialog-output"
 	assert_equals "labctl destroy $mono_ticket --yes" "$(rg '^labctl ' "$LOG")"
 	[[ ! -e $DIALOG_PLAN ]] || fail 'delete left a monorepo control plan'
 done
@@ -309,10 +379,10 @@ write_plan explicit ABC-123 ABC-124
 printf '1\n' | run_dialog >"$DIALOG_OUTPUT"
 [[ ! -e $DIALOG_PLAN ]] || fail 'status dialog did not delete its plan'
 rg -q '1\).*Status.*inspect' "$DIALOG_OUTPUT" || fail 'menu did not render the status hint'
-rg -q '5\).*Pause.*memory' "$DIALOG_OUTPUT" || fail 'menu did not explain pause memory retention'
-rg -q '6\).*Resume' "$DIALOG_OUTPUT" || fail 'menu did not render resume'
-rg -q '7\).*snapshot' "$DIALOG_OUTPUT" || fail 'menu did not render the snapshot-create hint'
-rg -q '8\).*snapshot' "$DIALOG_OUTPUT" || fail 'menu did not render the snapshot-restore hint'
+rg -q '6\).*Pause.*memory' "$DIALOG_OUTPUT" || fail 'menu did not explain pause memory retention'
+rg -q '7\).*Resume' "$DIALOG_OUTPUT" || fail 'menu did not render resume'
+rg -q '8\).*snapshot' "$DIALOG_OUTPUT" || fail 'menu did not render the snapshot-create hint'
+rg -q '9\).*snapshot' "$DIALOG_OUTPUT" || fail 'menu did not render the snapshot-restore hint'
 assert_equals 2 "$(rg -c '^labctl status ' "$LOG")" 'status did not run once per target'
 assert_equals 2 "$(rg -F -c "sg incus-admin -c $TEST_ROOT/home/.local/bin/labctl status" "$LOG")" 'status did not explicitly invoke the active labctl executable'
 if rg -q '^labctl (start|stop) |^incus .*snapshot (create|restore) ' "$LOG"; then
@@ -339,7 +409,7 @@ assert_equals 1 "$(rg -c '^labctl start ' "$LOG")" 'all-scope start did not run 
 # Menu cancellation performs no lifecycle or snapshot mutation and removes the trusted plan.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '10\n' | run_dialog
+printf '11\n' | run_dialog
 [[ ! -e $DIALOG_PLAN ]] || fail 'cancelled dialog did not delete its plan'
 if rg -q '^labctl (start|stop) |^incus .*snapshot (create|restore) ' "$LOG"; then
 	fail 'menu cancel invoked a mutating command'
@@ -363,7 +433,7 @@ assert_equals 2 "$(rg -c '^labctl stop ' "$LOG")" 'restart did not stop every ta
 assert_equals 2 "$(rg -c '^labctl start ' "$LOG")" 'restart did not start every target'
 
 # Pause/resume delegate once per target, without stop/start or snapshot side effects.
-for operation_spec in '5 pause' '6 resume'; do
+for operation_spec in '6 pause' '7 resume'; do
 	read -r selection action <<<"$operation_spec"
 	: >"$LOG"
 	write_plan explicit ABC-123 ABC-124
@@ -413,7 +483,7 @@ done
 # Snapshot creation accepts a conservative Incus-safe name after explicit confirmation.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '7\nrelease_2026.10-rc1\n\n' | run_dialog
+printf '8\nrelease_2026.10-rc1\n\n' | run_dialog
 [[ ! -e $DIALOG_PLAN ]] || fail 'snapshot-create dialog did not delete its plan'
 assert_equals 1 "$(rg -c '^incus --project test-project snapshot create abc-123 release_2026.10-rc1$' "$LOG")" 'snapshot create did not use the selected safe name'
 if rg -q '^labctl (start|stop) ' "$LOG"; then
@@ -423,14 +493,14 @@ fi
 # Review IDs are normalized too, but the operator's snapshot name is preserved.
 : >"$LOG"
 write_plan explicit REVIEW-PR-1
-printf '7\nBefore-Fix\n\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '8\nBefore-Fix\n\n' | run_dialog >"$DIALOG_OUTPUT"
 assert_equals 1 "$(rg -c '^incus --project test-project snapshot create review-pr-1 Before-Fix$' "$LOG")" 'review snapshot did not normalize only the instance name'
 rg -Fq 'snapshot-create REVIEW-PR-1/Before-Fix: succeeded' "$DIALOG_OUTPUT" || fail 'snapshot result lost its display ticket or snapshot name'
 
 # Snapshot creation rejects unsafe names before constructing an Incus command.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '7\nbad name; rm -rf /\n' | run_dialog
+printf '8\nbad name; rm -rf /\n' | run_dialog
 [[ ! -e $DIALOG_PLAN ]] || fail 'invalid snapshot-name dialog did not delete its plan'
 if rg -q '^incus |^labctl (start|stop) ' "$LOG"; then
 	fail 'invalid snapshot name ran a state-changing command'
@@ -439,7 +509,7 @@ fi
 # Snapshot operations reject multi-target plans before prompting or changing a sandbox.
 : >"$LOG"
 write_plan explicit ABC-123 ABC-124
-printf '7\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '8\n' | run_dialog >"$DIALOG_OUTPUT"
 rg -q 'exactly one sandbox target' "$DIALOG_OUTPUT" || fail 'multi-target snapshot request did not explain its restriction'
 if rg -q '^incus |^labctl (start|stop) ' "$LOG"; then
 	fail 'multi-target snapshot request changed a sandbox'
@@ -448,14 +518,14 @@ fi
 # Snapshot creation never treats an all-scope plan with one eligible target as a one-target request.
 : >"$LOG"
 write_plan all ABC-123
-printf '7\ntrue\n\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '8\ntrue\n\n' | run_dialog >"$DIALOG_OUTPUT"
 rg -q 'exactly one sandbox target' "$DIALOG_OUTPUT" || fail 'all-scope snapshot-create did not explain its restriction'
 [[ ! -s $LOG ]] || fail 'all-scope snapshot-create invoked a sandbox command'
 
 # Snapshot restore likewise rejects an all-scope plan before looking up its project or listing snapshots.
 : >"$LOG"
 write_plan all ABC-123
-printf '8\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '9\n' | run_dialog >"$DIALOG_OUTPUT"
 rg -q 'exactly one sandbox target' "$DIALOG_OUTPUT" || fail 'all-scope snapshot-restore did not explain its restriction'
 [[ ! -s $LOG ]] || fail 'all-scope snapshot-restore invoked a sandbox command'
 
@@ -463,7 +533,7 @@ rg -q 'exactly one sandbox target' "$DIALOG_OUTPUT" || fail 'all-scope snapshot-
 : >"$LOG"
 export TEST_SNAPSHOT_JSON='[{"name":"before-upgrade","created_at":"2026-10-22T12:30:00Z"},{"name":"after-upgrade","created_at":"2026-10-23T12:30:00Z"}]'
 write_plan explicit ABC-123
-printf '8\n2\n\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '9\n2\n\n' | run_dialog >"$DIALOG_OUTPUT"
 unset TEST_SNAPSHOT_JSON
 [[ ! -e $DIALOG_PLAN ]] || fail 'snapshot-restore dialog did not delete its plan'
 rg -q 'before-upgrade.*2026-10-22T12:30:00Z' "$DIALOG_OUTPUT" || fail 'restore menu did not show the first snapshot timestamp'
@@ -478,7 +548,7 @@ start_line=$(rg -n '^labctl start ABC-123$' "$LOG" | cut -d: -f1)
 : >"$LOG"
 export TEST_SNAPSHOT_JSON='[{"name":"before-upgrade","created_at":"2026-10-22T12:30:00Z"},{"name":"after-upgrade","created_at":"2026-10-23T12:30:00Z"}]'
 write_plan explicit ABC-123
-printf '8\n18446744073709551617\n\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '9\n18446744073709551617\n\n' | run_dialog >"$DIALOG_OUTPUT"
 unset TEST_SNAPSHOT_JSON
 [[ ! -e $DIALOG_PLAN ]] || fail 'overflow-selection dialog did not delete its plan'
 rg -Fq 'Cancelled. Select a listed snapshot number.' "$DIALOG_OUTPUT" || fail 'overflowing snapshot selection was not cancelled'
@@ -490,7 +560,7 @@ fi
 : >"$LOG"
 export TEST_SNAPSHOT_JSON='[]'
 write_plan explicit ABC-123
-printf '8\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '9\n' | run_dialog >"$DIALOG_OUTPUT"
 unset TEST_SNAPSHOT_JSON
 rg -q 'No snapshots are available' "$DIALOG_OUTPUT" || fail 'empty snapshot list was not reported'
 if rg -q '^incus .*snapshot restore |^labctl (start|stop) ' "$LOG"; then
@@ -501,7 +571,7 @@ fi
 : >"$LOG"
 export TEST_SNAPSHOT_JSON='not-json'
 write_plan explicit ABC-123
-printf '8\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '9\n' | run_dialog >"$DIALOG_OUTPUT"
 unset TEST_SNAPSHOT_JSON
 if rg -q '^incus .*snapshot restore |^labctl (start|stop) ' "$LOG"; then
 	fail 'malformed snapshot list changed a sandbox'
@@ -511,7 +581,7 @@ fi
 : >"$LOG"
 export TEST_SNAPSHOT_JSON='[{"name":"before-upgrade","created_at":"2026-10-22T12:30:00Z"}]'
 write_plan explicit ABC-123
-printf '8\n1\n\n' | TEST_FAIL_STOP_FOR=ABC-123 run_dialog
+printf '9\n1\n\n' | TEST_FAIL_STOP_FOR=ABC-123 run_dialog
 unset TEST_SNAPSHOT_JSON
 if rg -q '^incus .*snapshot restore |^labctl start ' "$LOG"; then
 	fail 'restore continued after labctl stop failed'
@@ -521,7 +591,7 @@ fi
 : >"$LOG"
 export TEST_SNAPSHOT_JSON='[{"name":"before-upgrade","created_at":"2026-10-22T12:30:00Z"}]'
 write_plan explicit ABC-123
-printf '8\n1\n\n' | TEST_FAIL_INCUS_ACTION=restore run_dialog
+printf '9\n1\n\n' | TEST_FAIL_INCUS_ACTION=restore run_dialog
 unset TEST_SNAPSHOT_JSON
 assert_equals 1 "$(rg -c '^labctl stop ABC-123$' "$LOG")" 'restore failure did not first stop the sandbox'
 assert_equals 1 "$(rg -c '^incus --project test-project snapshot restore abc-123 before-upgrade$' "$LOG")" 'restore failure did not invoke Incus restore'
@@ -534,16 +604,16 @@ rg -q 'Sandbox Control: snapshot restore ABC-123' "$TEST_ROOT/state/herdr/action
 rg -q 'Error: fixture lifecycle failure ABC-123' "$TEST_ROOT/state/herdr/action-errors/"*.log || fail 'lifecycle failure output was not retained'
 logs_before=$(find "$TEST_ROOT/state/herdr/action-errors" -name '*.json' | wc -l)
 write_plan explicit ABC-123
-printf '10\n' | run_dialog >"$TEST_ROOT/cancel-output" 2>&1
+printf '11\n' | run_dialog >"$TEST_ROOT/cancel-output" 2>&1
 logs_after=$(find "$TEST_ROOT/state/herdr/action-errors" -name '*.json' | wc -l)
 assert_equals "$logs_before" "$logs_after" 'normal cancellation generated an error notification'
 # Delete delegates exactly one confirmed target to labctl, not workspace cleanup.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '9\nABC-123\n' | run_dialog >"$DIALOG_OUTPUT" || fail 'Delete sandbox operation is unavailable or failed'
+printf '10\nABC-123\n' | run_dialog >"$DIALOG_OUTPUT" || fail 'Delete sandbox operation is unavailable or failed'
 [[ ! -e $DIALOG_PLAN ]] || fail 'delete dialog did not remove its plan'
-rg -q '9\).*Delete sandbox' "$DIALOG_OUTPUT" || fail 'menu did not expose Delete sandbox'
-assert_equals '  10) Cancel — make no changes' "$(rg '^  [0-9]+\)' "$DIALOG_OUTPUT" | tail -n 1)" 'Cancel was not the last menu option'
+rg -q '10\).*Delete sandbox' "$DIALOG_OUTPUT" || fail 'menu did not expose Delete sandbox'
+assert_equals '  11) Cancel — make no changes' "$(rg '^  [0-9]+\)' "$DIALOG_OUTPUT" | tail -n 1)" 'Cancel was not the last menu option'
 rg -q 'container-local data and snapshots' "$DIALOG_OUTPUT" || fail 'delete did not warn about data loss'
 rg -q 'host workspace.*retained' "$DIALOG_OUTPUT" || fail 'delete did not explain workspace preservation'
 assert_equals 1 "$(rg -c '^labctl destroy ABC-123 --yes$' "$LOG")" 'delete did not pass the explicit confirmation flag once'
@@ -555,14 +625,14 @@ rg -q 'Summary: all selected lifecycle actions completed successfully' "$DIALOG_
 for confirmation in '' ABC-124 abc-123 $'\e' 'ABC-123; touch /tmp/should-not-exist'; do
 	: >"$LOG"
 	write_plan explicit ABC-123
-	printf '9\n%s\n' "$confirmation" | run_dialog >"$DIALOG_OUTPUT"
+	printf '10\n%s\n' "$confirmation" | run_dialog >"$DIALOG_OUTPUT"
 	[[ ! -s $LOG ]] || fail 'nonmatching delete confirmation invoked a command'
 	[[ ! -e $DIALOG_PLAN ]] || fail 'cancelled delete left its plan'
 	rg -q 'Cancelled' "$DIALOG_OUTPUT" || fail 'delete cancellation was not reported'
 done
 : >"$LOG"
 write_plan explicit ABC-123
-printf '9\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '10\n' | run_dialog >"$DIALOG_OUTPUT"
 [[ ! -s $LOG ]] || fail 'EOF delete confirmation invoked a command'
 [[ ! -e $DIALOG_PLAN ]] || fail 'EOF delete confirmation left its plan'
 
@@ -574,7 +644,7 @@ for scope in explicit all; do
 	else
 		write_plan all ABC-123
 	fi
-	printf '9\n' | run_dialog >"$DIALOG_OUTPUT"
+	printf '10\n' | run_dialog >"$DIALOG_OUTPUT"
 	[[ ! -s $LOG ]] || fail 'bulk delete invoked a command'
 	rg -q 'exactly one.*explicitly' "$DIALOG_OUTPUT" || fail 'bulk delete restriction was not explained'
 	if rg -q 'Type .* to confirm deletion' "$DIALOG_OUTPUT"; then
@@ -585,14 +655,14 @@ done
 # Eligibility must still hold when deletion reaches the backend.
 : >"$LOG"
 write_plan explicit ABC-999
-printf '9\nABC-999\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '10\nABC-999\n' | run_dialog >"$DIALOG_OUTPUT"
 [[ ! -s $LOG ]] || fail 'delete invoked a command for a destroyed target'
 rg -q 'no longer eligible' "$DIALOG_OUTPUT" || fail 'stale delete target was not reported'
 
 # Failed deletion is surfaced in the dialog and shared action-error capture.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '9\nABC-123\n' | TEST_FAIL_DESTROY=true run_dialog >"$DIALOG_OUTPUT" 2>&1
+printf '10\nABC-123\n' | TEST_FAIL_DESTROY=true run_dialog >"$DIALOG_OUTPUT" 2>&1
 assert_equals 1 "$(rg -c '^labctl destroy ABC-123 --yes$' "$LOG")" 'failed delete was not attempted exactly once'
 assert_equals 1 "$(rg -c '^labctl ' "$LOG")" 'failed delete continued with another action'
 rg -q 'destroy ABC-123: FAILED' "$DIALOG_OUTPUT" || fail 'delete failure was not reported'
@@ -601,6 +671,6 @@ rg -q 'Sandbox Control: destroy ABC-123' "$TEST_ROOT/state/herdr/action-errors/"
 rg -q 'fixture destroy failure' "$TEST_ROOT/state/herdr/action-errors/"*.log || fail 'delete failure output was not retained'
 
 # The unified Herdr-plus action invokes the controller with only the target form value.
-assert_file_equals $'name = "Agent Sandbox: Control"\ntype = "form"\ncommand = "python3 ~/.config/herdr-spreader/herdr-action-errors.py run --name \'Agent Sandbox: Control\' -- bash ~/.config/herdr-spreader/agent-sandbox-control.sh"\n\n[form]\nprompt = "Sandbox target (ticket, comma-separated tickets, or all; choose lifecycle, snapshot, or single-target deletion next)"\nplaceholder = "ABC-123,ABC-124 or all"' "$QUICK_ACTION"
+assert_file_equals $'name = "Agent Sandbox: Control"\ntype = "form"\ncommand = "bash ~/.config/herdr-spreader/action-bootstrap.sh --scope sandbox-menu -- python3 ~/.config/herdr-spreader/herdr-action-errors.py run --name \'Agent Sandbox: Control\' -- bash ~/.config/herdr-spreader/agent-sandbox-control.sh"\n\n[form]\nprompt = "Sandbox target (ticket, comma-separated tickets, or all; choose lifecycle, snapshot, or single-target deletion next)"\nplaceholder = "ABC-123,ABC-124 or all"' "$QUICK_ACTION"
 
 printf '%s\n' 'PASS: agent-sandbox-control'

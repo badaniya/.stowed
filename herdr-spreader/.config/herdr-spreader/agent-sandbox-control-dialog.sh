@@ -125,6 +125,21 @@ run_action() {
 	return 1
 }
 
+restart_and_attach() {
+	local ticket=$1
+	# Unlike legacy Restart, never proceed after an unsuccessful lifecycle step.
+	run_action stop "$ticket" || return 1
+	run_action start "$ticket" || return 1
+	# Reuse Attach's workspace discovery and busy-pane safeguards as the user.
+	if run_reported "attach $ticket" bash "$(dirname "${BASH_SOURCE[0]}")/agent-sandbox-attach.sh" "$ticket"; then
+		printf 'attach %s: succeeded\n' "$ticket"
+		return 0
+	fi
+	printf 'attach %s: FAILED\n' "$ticket"
+	failures=$((failures + 1))
+	return 1
+}
+
 project_for_snapshots() {
 	local project
 	project=$("$HOME/.local/bin/labctl" instance-project) || {
@@ -280,12 +295,13 @@ printf '%s\n' '  1) Status — inspect current sandbox state'
 printf '%s\n' '  2) Start — start the selected sandbox target(s)'
 printf '%s\n' '  3) Stop — stop the selected sandbox target(s)'
 printf '%s\n' '  4) Restart — stop then start the selected sandbox target(s)'
-printf '%s\n' '  5) Pause — freeze processes; retain memory'
-printf '%s\n' '  6) Resume — unfreeze processes without restarting the stack'
-printf '%s\n' '  7) Create snapshot — save one sandbox with a typed name'
-printf '%s\n' '  8) Restore snapshot — restore one saved snapshot and restart it'
-printf '%s\n' '  9) Delete sandbox — permanently delete one sandbox; keep host workspace'
-printf '%s\n' '  10) Cancel — make no changes'
+printf '%s\n' '  5) Restart and Attach — stop, start, then reconnect Build panes'
+printf '%s\n' '  6) Pause — freeze processes; retain memory'
+printf '%s\n' '  7) Resume — unfreeze processes without restarting the stack'
+printf '%s\n' '  8) Create snapshot — save one sandbox with a typed name'
+printf '%s\n' '  9) Restore snapshot — restore one saved snapshot and restart it'
+printf '%s\n' '  10) Delete sandbox — permanently delete one sandbox; keep host workspace'
+printf '%s\n' '  11) Cancel — make no changes'
 
 if ! read_response 'Selection: '; then
 	printf 'Cancelled. Menu input was unavailable. No sandbox lifecycle commands were run.\n'
@@ -297,12 +313,13 @@ case $response in
 2) operation=start ;;
 3) operation=stop ;;
 4) operation=restart ;;
-5) operation=pause ;;
-6) operation=resume ;;
-7) operation='snapshot-create' ;;
-8) operation='snapshot-restore' ;;
-9) operation=destroy ;;
-10 | $'\e')
+5) operation=restart-attach ;;
+6) operation=pause ;;
+7) operation=resume ;;
+8) operation='snapshot-create' ;;
+9) operation='snapshot-restore' ;;
+10) operation=destroy ;;
+11 | $'\e')
 	printf 'Cancelled. No sandbox lifecycle commands were run.\n'
 	open_result_shell
 	;;
@@ -318,7 +335,7 @@ status)
 		run_action status "$ticket"
 	done
 	;;
-start | stop | restart | pause | resume)
+start | stop | restart | restart-attach | pause | resume)
 	if [[ $scope == all ]]; then
 		printf 'WARNING: This action applies to all registered sandboxes shown above.\n'
 	fi
@@ -326,6 +343,7 @@ start | stop | restart | pause | resume)
 		for ticket in "${tickets[@]}"; do
 			case $operation in
 			start | stop | pause | resume) run_action "$operation" "$ticket" ;;
+			restart-attach) restart_and_attach "$ticket" ;;
 			restart)
 				run_action stop "$ticket"
 				run_action start "$ticket"
@@ -349,7 +367,7 @@ destroy)
 	;;
 esac
 
-if [[ $operation == status || $operation == start || $operation == stop || $operation == restart || $operation == pause || $operation == resume ]]; then
+if [[ $operation == status || $operation == start || $operation == stop || $operation == restart || $operation == restart-attach || $operation == pause || $operation == resume ]]; then
 	if ((failures == 0)); then
 		printf 'Summary: all selected lifecycle actions completed successfully.\n'
 	else
