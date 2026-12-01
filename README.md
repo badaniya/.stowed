@@ -157,6 +157,79 @@ $HOME/.stowed/scripts/claude-settings.sh export   # copy shared keys to settings
 See [portable Herdr deployment and private profiles](PORTABILITY.md) for checks,
 private-data provisioning, and offline runtime migration.
 
+## Password Vault and Login-Time Unlocking
+
+The optional `secrets` package consolidates credentials in **pass/password-store**,
+with GPG-encrypted entries under `~/.password-store`. The vault, private GPG keys,
+recovery bundles and machine-specific account configuration stay **outside this
+public dotfiles repository**. Stowing the package installs helpers; it does not
+copy credentials, provision private keys or enroll a machine automatically.
+
+### Set up a host
+
+```bash
+sudo apt install pass gnupg
+stow --simulate -d "$HOME/.stowed" -t "$HOME" secrets
+# Resolve any conflicts, then deploy:
+stow -d "$HOME/.stowed" -t "$HOME" secrets
+```
+
+Follow the [vault setup and recovery guide](secrets/README.md) to create a
+passphrase-protected per-host GPG key and store, or deliberately provision an
+existing vault. Do not reinitialize or replace an existing store as a setup
+shortcut. Configure private account mappings separately, and create and verify
+an encrypted off-host recovery backup before relying on the vault.
+
+For optional automatic unlocking, review the prerequisites in the
+[automatic unlock guide](secrets/AUTO_UNLOCK.md), then run these commands in your
+own interactive terminal on **each host**:
+
+```bash
+~/.local/bin/setup-pass-auto-unlock --fingerprint YOUR_PRIMARY_FINGERPRINT
+~/.local/bin/enroll-pass-auto-unlock --fingerprint YOUR_PRIMARY_FINGERPRINT
+```
+
+Setup requires administrative access and an existing private shell profile.
+Enrollment asks privately for the existing GPG passphrase and verifies an
+existing shared vault entry; it is not a generic empty-vault bootstrap. It stores
+the unlock credential encrypted for that machine, not in shell variables or a
+plaintext file. Never paste the passphrase or decrypted credentials into chat,
+command arguments or repository files.
+
+### Desktop, SSH and persistent terminal sessions
+
+An optional **PAM session hook** populates the user's GPG-agent cache when a
+login session opens. Headless SSH works with key or password authentication when
+`UsePAM yes` is effective and SSH includes the installed PAM session hook; no
+desktop keyring or additional background service is needed. The cache is shared
+by the user's shells using the same GPG agent and configured to outlast a normal
+agent lifetime. An agent restart or explicit cache clearing still removes it.
+
+**Shell startup never runs the unlock helper.** This keeps new shells,
+non-interactive commands and prompt rendering fast. Interactive `pass` uses the
+`pass-unlocked` wrapper, and credential launchers refill the cache on demand.
+This fallback also covers an agent restart while a persistent Herdr/tmux session
+remains open; simply reattaching does not guarantee a fresh PAM login.
+
+### Security and verification
+
+Automatic unlocking deliberately trusts the authenticated OS account and host.
+The root-owned helper uses TPM-bound encryption where available and host-key
+protection otherwise. Root or account compromise can expose credentials; without
+TPM or disk encryption, a complete disk/VM snapshot can expose both the encrypted
+unlock payload and its host key. Keep recovery backups encrypted and off-host.
+Only enrolled encryption keys are preset, not signing/certification keys.
+
+```bash
+# Reports enrollment presence; it does not prove a cold login unlocked the cache.
+sudo -n /usr/local/libexec/dotfiles-secrets-auto-unlock --status
+```
+
+For enrollment prerequisites, manual refill, troubleshooting and rollback, see
+[automatic vault unlocking](secrets/AUTO_UNLOCK.md). Test cache loss or reboot
+only during an approved maintenance window; do not kill an active GPG agent just
+to check the setup.
+
 ## Installing Stowed Terminal Tools
 
 ### 0) Ghostty - A fast efficient terminal with GPU acceleration and Kitty image support
