@@ -147,7 +147,7 @@ def pane_support(name):
     return module
 
 
-def guest_command(label, project, workspace_type='mono', instance=None):
+def guest_command(label, project, workspace_type='mono', instance=None, host_ip=None):
     base = resolve_mono_dir(project) if workspace_type == 'mono' else project
     slugs = {'Monitor': 'monitor', 'LazyDocker': 'lazydocker', 'Database': 'db', 'Platform': 'platform', 'App': 'app'}
     monitor = private_work('MONOREPO_MONITOR_COMMAND') if label == 'Monitor' else ''
@@ -156,7 +156,7 @@ def guest_command(label, project, workspace_type='mono', instance=None):
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]*', relative) or '..' in relative:
             raise RuntimeError(f'Set a relative {PANE_DIRS[label]} in ~/.private_work.env.')
         base = base / relative
-    return pane_support('pane-history').guest_command(instance or project.name.lower(), slugs[label], base, monitor)
+    return pane_support('pane-history').guest_command(instance or project.name.lower(), slugs[label], base, monitor, host_ip)
 
 
 def incus_project():
@@ -379,7 +379,7 @@ def attach(ticket, workspace_id=None, timeout=15.0):
                     raise RuntimeError('Monitor is no longer an idle host shell; refusing to send input.')
                 print(f'{label}: stopped completed bootstrap-log viewer.')
             support = pane_support('pane-history')
-            guest = guest_command(label, project, workspace_type, instance)
+            guest = guest_command(label, project, workspace_type, instance, record.get('ip'))
             command = support.host_command(instance, target_project, guest)
             state_dir = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'herdr-spreader'
             slug = {'Monitor': 'monitor', 'LazyDocker': 'lazydocker', 'Database': 'db', 'Platform': 'platform', 'App': 'app'}[label]

@@ -479,7 +479,11 @@ labctl_incus_verify_isolation() {
 
 labctl_incus_stack_command() (
 	set -euo pipefail
-	local instance=$1 ticket_root=$2 command=$3 helper
+	local instance=$1 ticket_root=$2 command=$3 helper ip
+	if [[ ${LABCTL_DRY_RUN:-false} != true ]]; then
+		ip=$(labctl_incus_instance_ip "$instance") || return 1
+		labctl_config_is_ipv4 "$ip" || { labctl_die 'sandbox has no valid Monitor IP'; return 1; }
+	fi
 	helper="$(dirname "${BASH_SOURCE[0]}")/../../share/labctl/stack-wrapper.sh"
 	[[ -r $helper ]] || { labctl_die 'stack wrapper is missing'; return 1; }
 	labctl_incus_set_systemd_credential "$instance" "$LABCTL_GIT_CREDENTIAL_NAME" || return 1
@@ -499,7 +503,7 @@ labctl_incus_stack_command() (
 		printf 'stack_command=%q\n' "$command"
 		cat "$helper"
 	} | labctl_run incus --project "$LABCTL_INCUS_PROJECT" exec "$instance" -- bash -s -- \
-		"$ticket_root" "$LABCTL_GIT_CREDENTIAL_NAME" "$LABCTL_GIT_HOST" "$LABCTL_INSTANCE_USER"
+		"$ticket_root" "$LABCTL_GIT_CREDENTIAL_NAME" "$LABCTL_GIT_HOST" "$LABCTL_INSTANCE_USER" "$ip"
 )
 
 labctl_incus_start() {

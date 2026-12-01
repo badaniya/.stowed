@@ -172,6 +172,28 @@ its own working directory, and a failed stage prevents later stages from running
 Startup still uses one guest hook invocation and honors the
 `LABCTL_MONO_STAGE_*_COMMAND` overrides used by `labctl stage`.
 
+### Sandbox service HOST_IP
+
+Sandbox stack hooks use the configured Incus `eth0` IPv4 address—the same address
+shown in the Herdr Monitor label—as `HOST_IP`. Assignments run inside the guest
+**after** login profiles, with a matching `HOST_IP=<ip>` assignment appended to
+`MAKEFLAGS`. This preserves existing Make options while overriding legacy
+Makefile `HOST_IP := ...` interface detection, including addresses outside `10.*`
+and `134.*`. Service `ApplicationName` log identities therefore include the
+sandbox IP rather than an empty suffix or the controller's address.
+
+Attach passes the registered sandbox IP explicitly to `labctl-pane-shell`.
+Startup-created pane shells resolve their guest `eth0` global IPv4 address at
+launch; ambiguous or missing addresses fail instead of guessing. Bash and Zsh
+pane rc files restore `HOST_IP` and its Make override **after** user rc files.
+The host attachment helper's environment reset cannot discard this guest-side
+binding. Host credentials and secret values are not copied into history.
+
+Existing services and attached shells are not restarted or rewritten by a host
+update. The corrected environment applies on the next startup or idle-pane
+attachment; already-running services need an explicitly approved service restart
+to change their log identities. Physical log filenames are unchanged.
+
 ### Sandbox Kafka listener overrides
 
 Herdr sandbox bootstrap installs `/usr/local/bin/labctl-kafka-infra` alongside

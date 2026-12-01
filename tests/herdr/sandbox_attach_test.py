@@ -253,6 +253,18 @@ class SandboxAttachTests(unittest.TestCase):
     def reconnect_args(text):
         return shlex.split('exec_agent_sandbox' + text.rsplit('exec_agent_sandbox', 1)[1])
 
+    def test_attach_passes_monitor_ip_to_every_idle_guest_pane(self):
+        ip = '172.30.18.11'
+        self.registry['sandboxes']['abc-20130']['ip'] = ip
+        result = self.run_attach('ABC-20130')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        runs = [row for row in self.writes() if row[:2] == ['pane', 'run']]
+        self.assertEqual(len(runs), 5)
+        for row in runs:
+            guest = shlex.split(self.reconnect_args(row[3])[4])
+            self.assertEqual(guest[guest.index('--host-ip') + 1], ip)
+        self.assertNotIn('restart', result.stdout.lower())
+
     def test_discovers_build_by_label_and_resets_vi_mode_before_each_exact_attach(self):
         self.fixture['panes'].reverse()
         self.fixture['panes'][-2]['label'] = 'Monitor - 192.0.2.10'

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Shared, literal pane reconnect/history commands for create and attach."""
 import argparse
+import ipaddress
 import re
 import shlex
 from pathlib import Path
@@ -25,7 +26,7 @@ def validate_command(command):
         raise ValueError('Unsafe or credential-bearing pane history command')
 
 
-def guest_command(ticket, pane, directory, monitor=''):
+def guest_command(ticket, pane, directory, monitor='', host_ip=None):
     identity(ticket, pane)
     directory = Path(directory)
     if not directory.is_absolute():
@@ -34,6 +35,8 @@ def guest_command(ticket, pane, directory, monitor=''):
     if not all(commands):
         raise ValueError('Monitor command is required')
     args = ['/usr/local/bin/labctl-pane-shell', '--ticket', ticket.lower(), '--pane', pane, '--cwd', str(directory)]
+    if host_ip is not None:
+        args.extend(['--host-ip', str(ipaddress.IPv4Address(host_ip))])
     for command in commands:
         validate_command(command)
         args.extend(['--history', command])
@@ -70,6 +73,7 @@ def main():
     parser.add_argument('--pane', required=True, choices=(*SEEDS, 'monitor'))
     parser.add_argument('--cwd', type=Path)
     parser.add_argument('--monitor', default='')
+    parser.add_argument('--host-ip')
     parser.add_argument('--project')
     parser.add_argument('--state', type=Path)
     parser.add_argument('--command')
@@ -87,7 +91,7 @@ def main():
         else:
             if args.cwd is None:
                 raise ValueError('Guest directory is required')
-            guest = guest_command(args.ticket, args.pane, args.cwd, args.monitor)
+            guest = guest_command(args.ticket, args.pane, args.cwd, args.monitor, args.host_ip)
             if args.emit == 'host':
                 if args.project is None:
                     raise ValueError('Incus project required')

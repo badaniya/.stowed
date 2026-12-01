@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Open a guest Zsh session with private, pane-local, preloaded command history."""
 import argparse
+import ipaddress
+import json
 import os
 import re
 import shlex
 import stat
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -38,7 +41,32 @@ def atomic_private(path, text):
         Path(name).unlink(missing_ok=True)
 
 
-def prepare_session(home, ticket, pane, commands, startup=False):
+def host_ip_exports(host_ip):
+    if host_ip is None:
+        return []
+    address = str(ipaddress.IPv4Address(host_ip))
+    return ['export LABCTL_SANDBOX_IP=' + address, 'export HOST_IP=' + address,
+            'export MAKEFLAGS="${MAKEFLAGS:+$MAKEFLAGS }HOST_IP=$HOST_IP"']
+
+
+def resolve_host_ip(host_ip):
+    if host_ip is not None:
+        return str(ipaddress.IPv4Address(host_ip))
+    # The routed eth0 address is also the source of the host's Monitor label.
+    result = subprocess.run(['/usr/sbin/ip', '-j', '-4', 'address', 'show', 'dev', 'eth0', 'scope', 'global'],
+                            check=True, capture_output=True, text=True, timeout=5)
+    try:
+        addresses = {entry['local'] for interface in json.loads(result.stdout)
+                     for entry in interface.get('addr_info', []) if entry.get('family') == 'inet'}
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError('Invalid sandbox interface address response') from error
+    if len(addresses) != 1:
+        raise ValueError('Expected exactly one sandbox eth0 IPv4 address')
+    return str(ipaddress.IPv4Address(addresses.pop()))
+
+
+def prepare_session(home, ticket, pane, commands, startup=False, host_ip=None):
+    exports = host_ip_exports(host_ip)
     home = Path(home).resolve(strict=True)
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,127}', ticket) or pane not in PANES:
         raise ValueError('Invalid pane session identity')
@@ -74,6 +102,7 @@ def prepare_session(home, ticket, pane, commands, startup=False):
         'setopt APPEND_HISTORY INC_APPEND_HISTORY EXTENDED_HISTORY',
         'unsetopt SHARE_HISTORY',
     ]
+    rc.extend(exports)
     rc.extend('print -rs -- ' + shlex.quote(command) for command in commands)
     rc.append('fc -W "$HISTFILE"')
     if startup:
@@ -88,7 +117,7 @@ def prepare_session(home, ticket, pane, commands, startup=False):
     return dotdir
 
 
-def prepare_bash_session(dotdir, commands, startup):
+def prepare_bash_session(dotdir, commands, startup, host_ip=None):
     # Legacy Bash guests and explicit Bash debugging keep their existing shell.
     history = dotdir.parent / 'bash-history'
     if history.is_symlink() or history.exists() and not history.is_file():
@@ -105,6 +134,7 @@ def prepare_bash_session(dotdir, commands, startup):
         'HISTSIZE=10000', 'HISTFILESIZE=20000',
         'history -c', 'history -r "$HISTFILE"',
     ]
+    rc.extend(host_ip_exports(host_ip))
     rc.extend('history -s -- ' + shlex.quote(command) for command in commands)
     rc.extend(['history -w "$HISTFILE"',
                'if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a "* ]]; then PROMPT_COMMAND+=("history -a"); else PROMPT_COMMAND=("${PROMPT_COMMAND:-:}" "history -a"); fi'])
@@ -121,23 +151,25 @@ def main():
     parser.add_argument('--cwd', required=True, type=Path)
     parser.add_argument('--history', required=True, action='append')
     parser.add_argument('--startup', action='store_true')
+    parser.add_argument('--host-ip', help='Monitor IPv4; defaults to the sandbox eth0 address')
     args = parser.parse_args()
     try:
         directory = args.cwd.resolve(strict=True)
         if not directory.is_dir() or directory == Path(directory.anchor):
             raise ValueError('Expected a guest workspace directory')
-        dotdir = prepare_session(Path.home(), args.ticket, args.pane, args.history, args.startup)
+        host_ip = resolve_host_ip(args.host_ip)
+        dotdir = prepare_session(Path.home(), args.ticket, args.pane, args.history, args.startup, host_ip)
         os.chdir(directory)
         env = dict(os.environ, ZDOTDIR=str(dotdir), LABCTL_PANE_CWD=str(directory))
         env.pop('_LABCTL_PANE_STARTED', None)
         executable, argv = '/usr/bin/zsh', ['zsh', '-il']
         if not Path(executable).is_file() or env.get('LABCTL_FORCE_BASH') == '1':
-            rc = prepare_bash_session(dotdir, args.history, args.startup)
+            rc = prepare_bash_session(dotdir, args.history, args.startup, host_ip)
             env['LABCTL_FORCE_BASH'] = '1'
             executable, argv = '/bin/bash', ['bash', '--noprofile', '--rcfile', str(rc), '-i']
         # Fixed shell executables/argv; never interpolate input into a shell invocation.
         os.execve(executable, argv, env)  # noqa: S606
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         parser.exit(1, 'Pane shell setup failed; existing history and private settings preserved.\n')
 
 
