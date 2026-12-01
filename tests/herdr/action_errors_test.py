@@ -135,20 +135,20 @@ class LogLevelTests(unittest.TestCase):
         text = self.module.format_log_text('Workspace: HERDR-ACTION-ERRORS', color=True)
         self.assertIn('\x1b[1mWorkspace:\x1b[0m', text)
         self.assertIn('\x1b[38;2;203;166;247mHERDR-ACTION-ERRORS\x1b[0m', text)
-        text = self.module.format_log_text('Warn: No review workspace found for REVIEW-NVO-21460.', color=True)
-        self.assertIn('\x1b[38;2;203;166;247mREVIEW-NVO-21460\x1b[0m.', text)
+        text = self.module.format_log_text('Warn: No review workspace found for REVIEW-JIRA-12345.', color=True)
+        self.assertIn('\x1b[38;2;203;166;247mREVIEW-JIRA-12345\x1b[0m.', text)
         text = self.module.format_log_text('Full log: ~/.local/state/herdr/failure.log', color=True)
         self.assertIn('\x1b[1mFull log:\x1b[0m', text)
         self.assertIn('\x1b[38;2;137;180;250m~/.local/state/herdr/failure.log\x1b[0m', text)
 
     def test_paths_take_precedence_over_workspace_tokens_inside_paths(self):
-        for path in ('/home/user/NVO-21460/failure.log', './logs/error.log', '../logs', 'logs/error.log'):
+        for path in ('/home/user/JIRA-12345/failure.log', './logs/error.log', '../logs', 'logs/error.log'):
             with self.subTest(path=path):
                 rendered = self.module.format_log_text('Full log: ' + path + '.', color=True)
                 self.assertIn('\x1b[38;2;137;180;250m' + path + '\x1b[0m.', rendered)
 
     def test_popup_keeps_path_color_across_wrapped_rows(self):
-        rows = self.module.popup_rows('Full log: /home/user/workspace/NVO-21460/failure.log', 18)
+        rows = self.module.popup_rows('Full log: /home/user/workspace/JIRA-12345/failure.log', 18)
         path_rows = [(text, spans) for text, spans in rows if any(style == 'Path' for _, _, style in spans)]
         self.assertGreater(len(path_rows), 1)
         self.assertTrue(all(style != 'Workspace' for _, spans in rows for _, _, style in spans))

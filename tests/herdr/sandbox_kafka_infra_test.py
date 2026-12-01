@@ -31,7 +31,7 @@ class KafkaInfraTests(unittest.TestCase):
 
     def test_host_local_generation_is_private_and_preserves_volumes(self):
         module = self.module()
-        for ip in ['172.30.17.11', '172.30.18.11', '10.20.30.11']:
+        for ip in ['192.0.2.11', '198.51.100.11', '203.0.113.11']:
             with self.subTest(ip=ip), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 development = root / 'repo with spaces/scripts/development'
@@ -62,7 +62,7 @@ class KafkaInfraTests(unittest.TestCase):
                 (development.parent / 'kafka/docker-compose.yaml').write_text(
                     'INTERNAL://localhost:9093\n--bootstrap-server kafka:9092\n')
                 (development / 'Makefile').write_text('start-kafka:\n\t@false\nstart-infra: start-kafka\n\t@echo INFRA_READY\n')
-                override = module.prepare(development, root / 'state', '10.77.10.13')
+                override = module.prepare(development, root / 'state', '192.0.2.13')
                 bin_dir = root / 'bin'
                 bin_dir.mkdir()
                 docker = bin_dir / 'docker'
@@ -79,13 +79,38 @@ class KafkaInfraTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             override = directory / 'override.mk'
-            args = ['kafka-infra', '--development', str(directory), '--host-ip', '10.77.10.13']
+            args = ['kafka-infra', '--development', str(directory), '--host-ip', '192.0.2.13']
             with patch('sys.argv', args), patch.object(module, 'prepare', return_value=override), \
                  patch.object(module.subprocess, 'run') as run:
                 run.return_value.returncode = 17
                 self.assertEqual(module.main(), 17)
                 self.assertEqual(run.call_args.args[0], ['/usr/local/bin/labctl-with-inputs', 'make', '-f', 'Makefile', '-f', str(override), 'start-infra'])
                 self.assertEqual(run.call_args.kwargs['cwd'], directory)
+
+    def test_private_project_target_is_passed_as_literal_make_argument(self):
+        module = self.module()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            args = ['kafka-infra', '--host-ip', '192.0.2.13', '--target', 'start-extra-kafka']
+            with patch('sys.argv', args), patch.object(module, 'prepare', return_value=directory / 'override.mk'), \
+                 patch.object(module.subprocess, 'run') as run:
+                run.return_value.returncode = 0
+                self.assertEqual(module.main(), 0)
+                self.assertEqual(run.call_args.args[0][-1], 'start-extra-kafka')
+                self.assertNotIn('shell', run.call_args.kwargs)
+
+    def test_unsafe_make_targets_rejected_before_private_files_or_commands(self):
+        import contextlib
+        import io
+        module = self.module()
+        for target in ['--eval=bad', 'NAME=value', '../outside', 'start;bad', 'start bad', 'bad\\ntarget', '']:
+            with self.subTest(target=target), patch('sys.argv', ['kafka-infra', '--host-ip', '192.0.2.13', '--target', target]), \
+                 patch.object(module, 'prepare') as prepare, patch.object(module.subprocess, 'run') as run, \
+                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                module.main()
+            self.assertEqual(raised.exception.code, 2)
+            prepare.assert_not_called()
+            run.assert_not_called()
 
     def test_installer_includes_kafka_helper(self):
         source = (ROOT / 'herdr-spreader/.config/herdr-spreader/install-pane-shell.py').read_text()

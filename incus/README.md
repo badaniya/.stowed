@@ -202,8 +202,11 @@ stage. It preserves the `kafka` Compose project and named volumes; it never runs
 and its external broker. PostgreSQL/Redis behavior is unchanged.
 
 Use `--prepare-only` to generate overrides without starting containers. The
-`--target start-kafka` and `--target start-xiqemu-kafka` options allow targeted
-recovery without rerunning the database or application stages. Generated files
+`--target start-kafka` option allows targeted broker recovery without rerunning
+the database or application stages. Other project-specific targets can be passed
+as `--target <make-target>` from private configuration; do not hardcode internal
+product or service names in this public helper. Only one plain target name is
+accepted (no Make options, assignments, paths or shell expressions). Generated files
 remain under the guest user's private runtime state for diagnosis; no private
 configuration or credentials should be committed.
 

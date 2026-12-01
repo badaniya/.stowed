@@ -49,13 +49,22 @@ def prepare(development: Path, state: Path, host_ip: str) -> Path:
     return directory / 'override.mk'
 
 
+def make_target(value: str) -> str:
+    # Project-specific targets belong to caller/private configuration, not this
+    # public helper. Accept one literal target, never Make options or assignments.
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', value):
+        raise argparse.ArgumentTypeError('Expected one plain Make target name')
+    return value
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--development', type=Path, default=Path.cwd())
     parser.add_argument('--host-ip', required=True)
     parser.add_argument('--state', type=Path, default=Path.home() / '.local/state/labctl/kafka-overrides')
     parser.add_argument('--prepare-only', action='store_true')
-    parser.add_argument('--target', choices=['start-infra', 'start-kafka', 'start-xiqemu-kafka'], default='start-infra')
+    parser.add_argument('--target', type=make_target, default='start-infra',
+                        help='Literal Make target; project-specific names come from private configuration')
     args = parser.parse_args()
     try:
         override = prepare(args.development, args.state, args.host_ip)
