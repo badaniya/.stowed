@@ -90,7 +90,29 @@ review_create_tabs() {
   split_pane=$(jq -er '.result.pane.pane_id' <<<"$split_json")
   # shellcheck disable=SC2016 # Expanded by the pane's shell at runtime.
   printf -v command 'bash -c %q _ %q %q' \
-    'mapfile -t files < <("$2" pr diff "$1" --name-only); exec nvim -- "${files[@]}"' "$REVIEW_PR_NUMBER" "$work_gh"
+    'errors=$(mktemp) || exit 1
+trap "rm -f -- \"$errors\"" EXIT
+if ! names=$("$2" pr diff "$1" --name-only 2>"$errors"); then
+  error=$(<"$errors")
+  if [[ $error != *"diff exceeded the maximum number of lines"* && $error != *"diff too_large"* ]]; then
+    printf "%s\n" "$error" >&2
+    exit 1
+  fi
+  printf "Diff exceeds GitHub limits; fetching filenames via the files API instead.\n" >&2
+  names=$("$2" api --paginate "repos/{owner}/{repo}/pulls/$1/files?per_page=100" --jq ".[].filename") || exit 1
+  if [[ -n $names ]]; then
+    mapfile -t files <<< "$names"
+    if ((${#files[@]} >= 3000)); then
+      printf "Files API may be truncated at 3000 files; use a local git diff instead.\n" >&2
+      exit 1
+    fi
+  fi
+fi
+[[ -n $names ]] || { printf "No changed files returned.\n" >&2; exit 1; }
+mapfile -t files <<< "$names"
+rm -f -- "$errors"
+trap - EXIT
+exec nvim -- "${files[@]}"' "$REVIEW_PR_NUMBER" "$work_gh"
   herdr pane run "$split_pane" "$command"
 }
 

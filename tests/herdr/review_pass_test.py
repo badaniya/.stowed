@@ -101,6 +101,68 @@ printf '%s\\n' '{"result":{"root_pane":{"pane_id":"fixture-pane"},"pane":{"pane_
         self.assertNotIn('--approve', SCRIPT.with_name('monorepo-worktree-sandbox.sh').read_text())
         self.assertNotIn('defaultProjectTrust', SCRIPT.read_text())
 
+    def test_nvim_changed_files_falls_back_only_for_oversized_diffs(self):
+        project = self.home / "review worktree"
+        project.mkdir()
+        state = self.home / 'review-state'
+        state.mkdir()
+        self.tool('herdr', '''
+if [[ $1 == pane && $2 == run && $4 == *nvim* ]]; then
+  printf '%s' "$4" >"$HOME/nvim-command"
+fi
+printf '%s\\n' '{"result":{"root_pane":{"pane_id":"fixture-pane"},"pane":{"pane_id":"fixture-split"}}}'
+''')
+        self.tool('nvim', '''
+python3 - "$@" <<'PY_ARGS'
+import json, os, pathlib, sys
+(pathlib.Path(os.environ['HOME']) / 'nvim-args').write_text(json.dumps(sys.argv[1:]))
+PY_ARGS
+''')
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ':' + os.environ['PATH'])
+        launch = subprocess.run(['bash', '-c', 'source "$1"; REVIEW_BRANCH=fixture/branch; REVIEW_PR_NUMBER=12; REVIEW_JIRA_AVAILABLE=false; review_create_tabs workspace agent-tab agent-pane "$2" "$3" REVIEW-PR-12 ""', '_', str(SCRIPT), str(project), str(state)], env=env, capture_output=True, text=True)
+        self.assertEqual(launch.returncode, 0, launch.stderr)
+        command = (self.home / 'nvim-command').read_text()
+        cases = [
+            ('normal', '', 0, 0, ['src/two words.go', "src/quote'file.go"]),
+            ('oversized', 'diff exceeded the maximum number of lines', 1, 0, ['src/two words.go', "src/quote'file.go"]),
+            ('too_large', 'diff too_large', 1, 0, ['src/two words.go', "src/quote'file.go"]),
+            ('auth', 'authentication failed', 1, 0, None),
+            ('api_failure', 'diff too_large', 1, 1, None),
+            ('empty', '', 0, 0, None),
+            ('truncated', 'diff too_large', 1, 0, None),
+        ]
+        for name, error, diff_status, api_status, expected in cases:
+            with self.subTest(case=name):
+                output = self.home / 'nvim-args'
+                output.unlink(missing_ok=True)
+                calls = self.home / 'gh-calls'
+                calls.unlink(missing_ok=True)
+                filenames = '' if name == 'empty' else ''.join(f'file-{i}.go\n' for i in range(3000)) if name == 'truncated' else "src/two words.go\nsrc/quote'file.go\n"
+                (self.home / 'filenames').write_text(filenames)
+                (self.home / 'diff-error').write_text(error)
+                self.tool('gh-work', f'''
+printf '%s\\n' "$*" >>"$HOME/gh-calls"
+if [[ $1 == pr ]]; then
+  if (({diff_status})); then /bin/cat "$HOME/diff-error" >&2; exit {diff_status}; fi
+else
+  (({api_status} == 0)) || exit {api_status}
+fi
+/bin/cat "$HOME/filenames"
+''')
+                result = subprocess.run(['bash', '-c', command], cwd=project, env=env, capture_output=True, text=True)
+                if expected is not None:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(output.exists(), result.stderr)
+                    self.assertEqual(json.loads(output.read_text()), ['--', *expected])
+                else:
+                    self.assertNotEqual(result.returncode, 0, result.stderr)
+                    self.assertFalse(output.exists(), 'must not open an empty or incomplete editor')
+                gh_calls = calls.read_text()
+                if diff_status and name != 'auth':
+                    self.assertIn('api --paginate repos/{owner}/{repo}/pulls/12/files?per_page=100 --jq .[].filename', gh_calls)
+                else:
+                    self.assertNotIn('api ', gh_calls)
+
     def test_review_dash_preserves_shared_theme_and_literal_branch(self):
         destination = self.home / 'review.json'
         branch = "fixture/branch'$(touch injected)"
