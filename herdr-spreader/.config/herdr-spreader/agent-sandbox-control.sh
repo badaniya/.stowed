@@ -83,7 +83,8 @@ if [[ ! $dialog_pane_id =~ ^w[A-Za-z0-9]+:p[A-Za-z0-9]+$ ]]; then
 	rollback_dialog_pane
 	die 'Herdr returned an unsafe sandbox control pane ID'
 fi
-printf -v dialog_command '%q %q %q %q' bash "$dialog_script" --plan "$plan_file"
+printf -v dialog_command '%q ' env "HERDR_PLUS_VALUE=${HERDR_PLUS_VALUE:-$target_input}" bash "$dialog_script" --plan "$plan_file"
+dialog_command=${dialog_command% }
 if ! herdr pane run "$dialog_pane_id" "$dialog_command"; then
 	rollback_dialog_pane
 	die 'unable to start sandbox control dialog'

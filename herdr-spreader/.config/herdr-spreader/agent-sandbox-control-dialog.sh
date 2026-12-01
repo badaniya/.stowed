@@ -67,13 +67,16 @@ validate_target() {
 		"$state_file" >/dev/null
 }
 
+input_args=()
 read_response() {
 	local prompt=$1
 	printf '%s' "$prompt"
-	if [[ -t 0 ]] && IFS= read -r response </dev/tty; then
-		return 0
+	if [[ -t 0 ]]; then
+		IFS= read -r response </dev/tty || return 1
+	else
+		IFS= read -r response || return 1
 	fi
-	IFS= read -r response
+	input_args+=(--input "$prompt=$response")
 }
 
 confirm_enter() {
@@ -101,7 +104,7 @@ run_reported() {
 	shift
 	HERDR_ACTION_ERROR_ACTIVE=0 HERDR_PLUGIN_ENTRYPOINT_ID=dialog \
 		python3 "$(dirname "${BASH_SOURCE[0]}")/herdr-action-errors.py" run \
-		--name "Sandbox Control: $label" -- "$@"
+		--name "Sandbox Control: $label" "${input_args[@]}" -- "$@"
 }
 
 failures=0

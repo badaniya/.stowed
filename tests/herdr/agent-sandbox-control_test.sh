@@ -601,6 +601,13 @@ fi
 # Lifecycle and snapshot failures in the separate dialog must reach shared logs.
 rg -q 'Sandbox Control: stop ABC-123' "$TEST_ROOT/state/herdr/action-errors/"*.json || fail 'lifecycle failure was not reported'
 rg -q 'Sandbox Control: snapshot restore ABC-123' "$TEST_ROOT/state/herdr/action-errors/"*.json || fail 'snapshot failure was not reported'
+python3 - "$TEST_ROOT/state/herdr/action-errors" <<'EOF_INPUTS'
+import json, pathlib, sys
+metadata = [json.loads(p.read_text()) for p in pathlib.Path(sys.argv[1]).glob('*.json')]
+restore = next(item for item in metadata if item['name'] == 'Sandbox Control: snapshot restore ABC-123')
+assert ['Selection: ', '9'] in restore['inputs'], restore
+assert ['Select a snapshot number: ', '1'] in restore['inputs'], restore
+EOF_INPUTS
 rg -q 'Error: fixture lifecycle failure ABC-123' "$TEST_ROOT/state/herdr/action-errors/"*.log || fail 'lifecycle failure output was not retained'
 logs_before=$(find "$TEST_ROOT/state/herdr/action-errors" -name '*.json' | wc -l)
 write_plan explicit ABC-123

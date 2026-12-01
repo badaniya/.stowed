@@ -97,6 +97,11 @@ if bash "$DIALOG" 'agtsbxfwd1;id'; then fail 'dialog accepted invalid name'; fi
 if TEST_SUDO_FAIL=true bash "$DIALOG" agtsbxfwd0 status </dev/null >"$TMP/failure-output" 2>&1; then fail 'dialog swallowed backend failure'; fi
 rg -q 'fixture exposure failure' "$TMP/state/herdr/action-errors/"*.log || fail 'dialog backend failure log missing'
 rg -q 'Sandbox Exposure: status agtsbxfwd0' "$TMP/state/herdr/action-errors/"*.json || fail 'dialog failure metadata missing'
+python3 - "$TMP/state/herdr/action-errors" <<'EOF_INPUTS'
+import json, pathlib, sys
+metadata = [json.loads(p.read_text()) for p in pathlib.Path(sys.argv[1]).glob('*.json')]
+assert any(['choice', '4'] in item.get('inputs', []) for item in metadata), metadata
+EOF_INPUTS
 python3 - "$ACTION" <<'EOF'
 import sys
 import tomllib

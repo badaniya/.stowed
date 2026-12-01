@@ -31,7 +31,7 @@ dialog_pane=$(jq -er '.result.pane.pane_id' <<<"$response")
   printf 'Error: unsafe pane ID returned by Herdr\n' >&2
   exit 1
 }
-printf -v command '%q ' bash "$HOME/.config/herdr-spreader/sandbox-exposure-dialog.sh" "${dialog_args[@]}"
+printf -v command '%q ' env "HERDR_PLUS_VALUE=${HERDR_PLUS_VALUE:-$input}" bash "$HOME/.config/herdr-spreader/sandbox-exposure-dialog.sh" "${dialog_args[@]}"
 command=${command% }
 if ! herdr pane run "$dialog_pane" "$command"; then
   herdr pane close -- "$dialog_pane" >/dev/null 2>&1 || true

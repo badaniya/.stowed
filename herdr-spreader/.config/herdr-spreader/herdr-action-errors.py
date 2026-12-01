@@ -35,10 +35,10 @@ def display_text(text):
 DEFAULT_COLORS = {
     'Error': (243, 139, 168), 'Warn': (250, 179, 135), 'Info': (249, 226, 175),
     'Workspace': (203, 166, 247), 'Timestamp': (249, 226, 175),
-    'ExitStatus': (249, 226, 175), 'Path': (137, 180, 250),
+    'ExitStatus': (249, 226, 175), 'Path': (137, 180, 250), 'Input': (166, 227, 161),
 }
 THEME_KEYS = {'error': 'Error', 'warn': 'Warn', 'info': 'Info', 'workspace': 'Workspace',
-              'timestamp': 'Timestamp', 'exit_status': 'ExitStatus', 'path': 'Path'}
+              'timestamp': 'Timestamp', 'exit_status': 'ExitStatus', 'path': 'Path', 'input': 'Input'}
 BOLD_STYLES = {'Error', 'Warn', 'Info', 'Header'}
 
 
@@ -127,6 +127,8 @@ def styled_line(line):
         else:
             end = start + len(line[start:end].rstrip('.,;:!?)]}'))
         mark(start, end, 'Path')
+    if match := re.match(r'\s*Input(?: \([^\n]*?\))?: ', line[len(prefix):]):
+        mark(len(prefix) + match.end(), len(line.rstrip('\n')), 'Input')
     if prefix:
         mark(0, len(prefix), level)
     spans = []
@@ -282,7 +284,32 @@ def create_log():
     return fd, Path(filename)
 
 
-def notify_failure(name, status, message, sources):
+def action_inputs(explicit=()):
+    """Only explicitly designated action fields, never arbitrary environment/stdin."""
+    try:
+        inherited = json.loads(os.environ.get('HERDR_ACTION_INPUTS', '[]'))
+    except ValueError:
+        inherited = []
+    entries = inherited if isinstance(inherited, list) else []
+    value = os.environ.get('HERDR_PLUS_VALUE', '')
+    result = []
+    for entry in [*entries, *([['Input', value]] if value else []), *explicit]:
+        if (isinstance(entry, (list, tuple)) and len(entry) == 2
+                and all(isinstance(part, str) for part in entry)):
+            entry = list(entry)
+            if entry not in result:
+                result.append(entry)
+    return result
+
+
+def input_rows(inputs):
+    def safe(value):
+        return json.dumps(value, ensure_ascii=True)[1:-1].replace('\\"', '"')
+    return ''.join(f'Info:  Input{(" (" + safe(label) + ")") if label != "Input" else ""}: {safe(value)}\n'
+                   for label, value in inputs)
+
+
+def notify_failure(name, status, message, sources, inputs=()):
     """Snapshot a background job's logs, regardless of inherited nesting markers."""
     fd, log = create_log()
     with os.fdopen(fd, 'wb') as output:
@@ -300,11 +327,12 @@ def notify_failure(name, status, message, sources):
                         remaining -= len(chunk)
             except OSError as error:
                 output.write(f'Unable to read log: {error}\n'.encode())
-    finish_failure(log, name, status)
+    finish_failure(log, name, status, action_inputs(inputs))
 
 
-def run_action(name, command, bootstrap_scope=None):
-    env = dict(os.environ, **{ACTIVE: '1'})
+def run_action(name, command, bootstrap_scope=None, inputs=()):
+    inputs = action_inputs(inputs)
+    env = dict(os.environ, **{ACTIVE: '1', 'HERDR_ACTION_INPUTS': json.dumps(inputs)})
     if bootstrap_scope:
         engine = Path(__file__).resolve().parents[3] / 'scripts/action-tools.py'
         command = ['python3', str(engine), '--scope', bootstrap_scope, '--run', '--', *command]
@@ -319,12 +347,23 @@ def run_action(name, command, bootstrap_scope=None):
     env['PATH'] = os.pathsep.join(path)
     if os.environ.get(ACTIVE) == '1':
         # An outer runner owns the capture, status, and single notification.
+        if context := os.environ.get('HERDR_ACTION_INPUT_FILE'):
+            try:
+                context_fd = os.open(context, os.O_WRONLY | os.O_APPEND)
+                with os.fdopen(context_fd, 'w') as stream:
+                    stream.write(json.dumps(inputs) + '\n')
+            except OSError:
+                pass  # The outer action may already have finished.
         try:
             return exit_status(subprocess.call(command, env=env))
         except FileNotFoundError as error:
             warn(str(error))
             return 127
     fd, log = create_log()
+    context = log.with_suffix('.inputs')
+    context_fd = os.open(context, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.close(context_fd)
+    env['HERDR_ACTION_INPUT_FILE'] = str(context)
     # Use a regular file, not a pipe: detached descendants must not keep the
     # launcher waiting forever after its immediate action exits.
     previous_cr = False
@@ -350,10 +389,20 @@ def run_action(name, command, bootstrap_scope=None):
                     process.wait()
                 status = 130
         forward_output(reader, previous_cr)
+    try:
+        with context.open() as stream:
+            for row in stream:
+                with suppress(ValueError):
+                    for entry in json.loads(row):
+                        if entry not in inputs:
+                            inputs.append(entry)
+        context.unlink()
+    except OSError:
+        pass  # Input bookkeeping must not replace the action's exit status.
     if status == 0:
         log.unlink()
         return 0
-    finish_failure(log, name, status)
+    finish_failure(log, name, status, inputs)
     return status
 
 
@@ -369,9 +418,9 @@ def failure_level(log, status):
     return 'Error'
 
 
-def finish_failure(log, name, status):
+def finish_failure(log, name, status, inputs=()):
     level = failure_level(log, status)
-    metadata = {'name': name, 'status': status, 'level': level, 'cwd': os.getcwd(), 'time': datetime.now(timezone.utc).isoformat()}
+    metadata = {'name': name, 'status': status, 'level': level, 'cwd': os.getcwd(), 'time': datetime.now(timezone.utc).isoformat(), 'inputs': list(inputs)}
     warn(f'{name} failed (exit {status}); log: {log}', level=level)
     try:
         meta_fd = os.open(log.with_suffix('.json'), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -415,7 +464,7 @@ def read_failure(log):
     if len(output.splitlines()) <= 8 and output.strip():
         summary = output.strip()
     level = 'Warn' if meta.get('level') == 'Warn' else 'Error'
-    header = f'{level}: {display_text(meta["name"])}\nExit status: {meta["status"]}   {meta["time"]}\n\n{summary}\n\nFull log: {log}\nWorkspace: HERDR-ACTION-ERRORS\n\n'
+    header = f'{level}: {display_text(meta["name"])}\n{input_rows(meta.get("inputs", []))}Exit status: {meta["status"]}   {meta["time"]}\n\n{summary}\n\nFull log: {log}\nWorkspace: HERDR-ACTION-ERRORS\n\n'
     return header, output
 
 
@@ -524,9 +573,11 @@ def main():
     run = modes.add_parser('run')
     run.add_argument('--name', required=True)
     run.add_argument('--bootstrap-scope')
+    run.add_argument('--input', action='append', default=[], metavar='LABEL=VALUE')
     run.add_argument('command', nargs=argparse.REMAINDER)
     notify = modes.add_parser('notify')
     notify.add_argument('--name', required=True)
+    notify.add_argument('--input', action='append', default=[], metavar='LABEL=VALUE')
     notify.add_argument('--status', type=int, required=True)
     notify.add_argument('--message', required=True)
     notify.add_argument('--source-log', action='append', type=Path, default=[])
@@ -537,15 +588,19 @@ def main():
         viewer = modes.add_parser(mode)
         viewer.add_argument('--log', default=os.environ.get('HERDR_ACTION_ERROR_LOG'), type=Path)
     args = parser.parse_args()
+    if args.mode in ('run', 'notify'):
+        if any('=' not in entry for entry in args.input):
+            parser.error('--input requires LABEL=VALUE')
+        args.input = [entry.split('=', 1) for entry in args.input]
     if args.mode == 'run':
         command = args.command[1:] if args.command[:1] == ['--'] else args.command
         if not command:
             parser.error('run requires a command after --')
-        return run_action(args.name, command, args.bootstrap_scope) if args.bootstrap_scope else run_action(args.name, command)
+        return run_action(args.name, command, args.bootstrap_scope, args.input)
     if args.mode == 'notify':
         if not 1 <= args.status <= 255:
             parser.error('notify requires a failure status from 1 to 255')
-        notify_failure(args.name, args.status, args.message, args.source_log)
+        notify_failure(args.name, args.status, args.message, args.source_log, args.input)
         return 0
     if not args.log:
         parser.error('a log path is required')

@@ -92,6 +92,12 @@ class LogLevelTests(unittest.TestCase):
     def setUp(self):
         self.module = load_runner()
 
+    def test_input_value_is_colored_without_quotes_and_overrides_path_styles(self):
+        text = self.module.format_log_text('Info:  Input: release/25.17.0', color=True)
+        self.assertIn('\x1b[38;2;166;227;161mrelease/25.17.0\x1b[0m', text)
+        self.assertNotIn('"', text)
+        self.assertEqual(self.module.format_log_text('Info:  Input: two words'), 'Info:  Input: two words')
+
     def test_only_level_is_bold_and_mocha_colored(self):
         for label, rgb in [('Error', '243;139;168'), ('Warn', '250;179;135'), ('Info', '249;226;175')]:
             with self.subTest(label=label):
@@ -238,7 +244,7 @@ class LogLevelTests(unittest.TestCase):
              patch.object(self.module.curses, 'init_pair') as pairs, \
              patch.object(self.module.curses, 'color_pair', side_effect=lambda n: n * 256):
             attrs = self.module.configure_popup_colors(screen)
-        self.assertEqual(colors.call_count, 7)
+        self.assertEqual(colors.call_count, 8)
         self.assertIn(call(240, 953, 545, 659), colors.call_args_list)
         self.assertEqual(pairs.call_args_list[0], call(1, 240, -1))
         self.assertEqual(attrs['Error'], 256 | self.module.curses.A_BOLD)
@@ -260,6 +266,47 @@ class RunnerTests(unittest.TestCase):
 
     def logs(self):
         return list((self.home / 'state/herdr/action-errors').glob('*.log'))
+
+    def test_form_input_is_retained_above_exit_status_even_for_long_logs(self):
+        value = '  branch with spaces\nError: forged\x1b[31m'
+        self.env['HERDR_PLUS_VALUE'] = value
+        result = self.run_command([sys.executable, '-c', 'print("x" * 140000); raise SystemExit(3)'])
+        self.assertEqual(result.returncode, 3)
+        log = self.logs()[0]
+        module = load_runner()
+        header, _ = module.read_failure(log)
+        lines = header.splitlines()
+        self.assertEqual(lines[1], 'Info:  Input: ' + json.dumps(value, ensure_ascii=True)[1:-1].replace('\\"', '"'))
+        self.assertTrue(lines[2].startswith('Exit status: 3'))
+        self.assertEqual(json.loads(log.with_suffix('.json').read_text())['inputs'], [['Input', value]])
+
+    def test_explicit_dialog_inputs_and_inherited_form_input_survive_nested_runner(self):
+        self.env['HERDR_PLUS_VALUE'] = 'ABC-123'
+        nested = [sys.executable, str(RUNNER), 'run', '--name', 'inner', '--input', 'Selection=--restart',
+                  '--', sys.executable, '-c', 'raise SystemExit(4)']
+        result = self.run_command(nested)
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(len(self.logs()), 1)
+        header, _ = load_runner().read_failure(self.logs()[0])
+        self.assertEqual(header.count('Input: ABC-123'), 1)
+        self.assertIn('Info:  Input (Selection): --restart\nExit status:', header)
+
+    def test_notify_retains_form_and_explicit_dialog_inputs(self):
+        self.env['HERDR_PLUS_VALUE'] = 'ABC-123 release/25.17.0'
+        result = subprocess.run([sys.executable, str(RUNNER), 'notify', '--name', 'Background',
+                                 '--status', '1', '--message', 'failed', '--input', 'Stage=build'],
+                                env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        header, _ = load_runner().read_failure(self.logs()[0])
+        self.assertIn('Info:  Input: ABC-123 release/25.17.0\nInfo:  Input (Stage): build\nExit status:', header)
+
+    def test_dialogs_forward_form_context_and_explicit_fields(self):
+        control = (SCRIPTS / 'agent-sandbox-control.sh').read_text()
+        exposure = (SCRIPTS / 'sandbox-exposure.sh').read_text()
+        for launcher in (control, exposure):
+            self.assertIn('HERDR_PLUS_VALUE=', launcher)
+        for filename in ('agent-sandbox-control-dialog.sh', 'sandbox-exposure-dialog.sh'):
+            self.assertIn('"${input_args[@]}"', (SCRIPTS / filename).read_text())
 
     def test_runner_exists(self):
         self.assertTrue(RUNNER.is_file(), 'shared error runner has not been implemented')
