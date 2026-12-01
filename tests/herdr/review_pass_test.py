@@ -70,6 +70,86 @@ class ReviewPassTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("coordinator REVIEW-NVO-12 fixture/NVO-12", r.stdout)
 
+    def test_tuicr_large_pr_uses_pinned_merge_base_range_without_checkout(self):
+        repo = self.home / 'real-review'
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(['/usr/bin/git', '-C', str(repo), *args], text=True).strip()
+        git('init', '-q')
+        git('config', 'user.email', 'fixture@example.com')
+        git('config', 'user.name', 'Fixture')
+        (repo / 'base').write_text('base')
+        git('add', '.')
+        git('commit', '-qm', 'base')
+        merge_base = git('rev-parse', 'HEAD')
+        (repo / 'head').write_text('head')
+        git('add', '.')
+        git('commit', '-qm', 'head')
+        head = git('rev-parse', 'HEAD')
+        git('checkout', '-qb', 'advanced-base', merge_base)
+        (repo / 'later').write_text('later base change')
+        git('add', '.')
+        git('commit', '-qm', 'advance base')
+        base = git('rev-parse', 'HEAD')
+        (repo / 'dirty').write_text('keep uncommitted content')
+        self.tool('git', 'exec /usr/bin/git "$@"')
+        self.tool('tuicr', 'printf "%s\\n" "$@" >"$HOME/tuicr-args"')
+        metadata = json.dumps({'baseRefOid': base, 'headRefOid': head})
+        self.tool('gh-work', f'''
+if [[ $1 == pr && $2 == diff ]]; then
+  echo 'HTTP 406: diff exceeded the maximum number of lines' >&2
+  exit 1
+fi
+printf '%s' '{metadata}'
+''')
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ':' + os.environ['PATH'])
+        result = subprocess.run(['bash', str(SCRIPT), '--tool', 'tuicr', 'pr', '12'], cwd=repo, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.home / 'tuicr-args').read_text().splitlines(), ['--revisions', f'{merge_base}..{head}'])
+        self.assertIn('Info:', result.stdout + result.stderr)
+        self.assertIn('Warn:', result.stdout + result.stderr)
+        self.assertEqual(git('rev-parse', 'HEAD'), base)
+        self.assertEqual((repo / 'dirty').read_text(), 'keep uncommitted content')
+
+        # A separate object database exercises the exact-SHA fetch path, without
+        # depending on network access, credentials, or an existing checkout head.
+        fetched = self.home / 'fetched-review'
+        fetched.mkdir()
+        subprocess.run(['/usr/bin/git', '-C', str(fetched), 'init', '-q'], check=True)
+        subprocess.run(['/usr/bin/git', '-C', str(fetched), 'remote', 'add', 'origin', str(repo)], check=True)
+        self.tool('git', 'printf "%s\\n" "$*" >>"$HOME/git-calls"; exec /usr/bin/git "$@"')
+        result = subprocess.run(['bash', str(SCRIPT), '--tool', 'tuicr', 'pr', '12'], cwd=fetched, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.home / 'tuicr-args').read_text().splitlines(), ['--revisions', f'{merge_base}..{head}'])
+        calls = (self.home / 'git-calls').read_text()
+        self.assertIn(f'fetch --no-tags --no-write-fetch-head origin {base} {head}', calls)
+        self.assertIn('auth git-credential', calls)
+        self.assertNotIn('synthetic-review-fixture', calls)
+        self.assertFalse((fetched / '.git/FETCH_HEAD').exists())
+        self.assertEqual(subprocess.check_output(['/usr/bin/git', '-C', str(fetched), 'for-each-ref'], text=True), '')
+
+    def test_tuicr_fallback_refuses_bad_metadata_and_failed_fetch(self):
+        self.tool('tuicr', 'echo unexpectedly-opened')
+        self.tool('git', 'exit 1')
+        for metadata in ('{}', '{"baseRefOid":"--bad","headRefOid":"head"}',
+                         json.dumps({'baseRefOid': 'a' * 40, 'headRefOid': 'b' * 40})):
+            with self.subTest(metadata=metadata):
+                self.tool('gh-work', f'''
+if [[ $1 == pr && $2 == diff ]]; then echo 'diff too_large' >&2; exit 1; fi
+printf '%s' '{metadata}'
+''')
+                result = self.run_script('--tool', 'tuicr', 'pr', '12')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn('unexpectedly-opened', result.stdout)
+
+    def test_tuicr_does_not_fallback_or_open_editor_for_unrelated_diff_errors(self):
+        self.tool('gh-work', 'echo "HTTP 401: authentication failed" >&2; exit 23')
+        self.tool('tuicr', 'echo unexpectedly-opened')
+        result = self.run_script('--tool', 'tuicr', 'pr', '12')
+        self.assertEqual(result.returncode, 23, result.stderr)
+        self.assertIn('authentication failed', result.stderr)
+        self.assertNotIn('unexpectedly-opened', result.stdout)
+
     def test_tuicr_uses_scoped_pass_without_secret_output(self):
         r = self.run_script("--tool", "tuicr", "pr", "12")
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -10,6 +10,52 @@ review_error() {
   return 1
 }
 
+# Probe before entering the TUI: never redirect tuicr terminal I/O to detect a
+# startup error. Only GitHub diff-size failures switch away from PR mode.
+review_tuicr() (
+  set -euo pipefail
+  local work_gh="$HOME/.local/bin/gh-work" errors status metadata base head merge_base
+  if [[ $# -ne 2 || $1 != pr || ! $2 =~ ^[1-9][0-9]*$ ]]; then
+    exec tuicr "$@"
+  fi
+  errors=$(mktemp) || return 1
+  trap 'rm -f -- "$errors"' EXIT
+  if "$work_gh" pr diff "$2" --color never >/dev/null 2>"$errors"; then
+    rm -f -- "$errors"
+    trap - EXIT
+    exec tuicr "$@"
+  else
+    status=$?
+  fi
+  if ! rg -q 'diff exceeded the maximum number of lines|diff too_large' "$errors"; then
+    cat "$errors" >&2
+    return "$status"
+  fi
+  printf 'Info: GitHub diff limit reached; loading the PR commit range from local Git.\n' >&2
+  metadata=$("$work_gh" pr view "$2" --json baseRefOid,headRefOid) || return 1
+  base=$(jq -er '.baseRefOid' <<<"$metadata") || return 1
+  head=$(jq -er '.headRefOid' <<<"$metadata") || return 1
+  [[ $base =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ && $head =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || {
+    review_error 'PR metadata did not contain valid commit IDs'
+    return 1
+  }
+  if ! git cat-file -e "$base^{commit}" 2>/dev/null || ! git cat-file -e "$head^{commit}" 2>/dev/null; then
+    # Fetch objects only: do not checkout/reset, update branches, or persist auth.
+    git -c http.extraheader= -c http.https://github.com/.extraheader= \
+      -c credential.helper= -c "credential.helper=!\"$work_gh\" auth git-credential" \
+      fetch --no-tags --no-write-fetch-head origin "$base" "$head" || return 1
+  fi
+  merge_base=$(git merge-base "$base" "$head") || {
+    review_error 'could not resolve the PR merge base; check shallow history or fetch availability'
+    return 1
+  }
+  printf 'Warn: Local revision review is not the PR-linked session; PR comments/checks/submission may be unavailable.\n' >&2
+  printf 'Info: Reviewing %s..%s (excludes working-tree changes).\n' "$merge_base" "$head" >&2
+  rm -f -- "$errors"
+  trap - EXIT
+  exec tuicr --revisions "$merge_base..$head"
+)
+
 # gh calls use the shared work wrapper. tuicr needs the same credential in its
 # own process environment; never embed it in a pane command or native gh config.
 review_tool_exec() {
@@ -34,7 +80,7 @@ PY
   unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
   token=$("$HOME/.local/bin/pass-unlocked" show "$reference" 2>/dev/null) || { review_error 'pass could not retrieve the work credential'; return 1; }
   [[ -n $token && ${#token} -le 8192 && ! $token =~ [[:space:]] ]] || { review_error 'invalid work credential'; return 1; }
-  GH_TOKEN=$token GH_HOST=github.com exec tuicr "$@"
+  GH_TOKEN=$token GH_HOST=github.com review_tuicr "$@"
 }
 
 # JSON is valid YAML: reuse the shared Stow config without a second YAML parser.
