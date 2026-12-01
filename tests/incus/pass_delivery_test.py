@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import secrets
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +18,26 @@ SPEC.loader.exec_module(MODULE)
 
 
 class DeliveryTests(unittest.TestCase):
+    def test_stack_restores_environment_before_template_readback(self):
+        # After reboot, persistent input metadata outlives the environment socket.
+        script = r'''
+source "$1"
+LABCTL_GIT_CREDENTIAL_NAME=git-module-token
+LABCTL_LOGGO_PASS_REFERENCE=fixture/template
+LABCTL_MONOREPO_ENV_SOURCE_PATH=fixture/environment
+LABCTL_DRY_RUN=true
+environment_ready=false
+labctl_incus_set_systemd_credential() { :; }
+labctl_incus_sync_monorepo_environment() { environment_ready=true; }
+labctl_incus_sync_loggo_template() {
+    "$environment_ready" || { printf 'environment broker missing\n' >&2; return 1; }
+}
+labctl_incus_stack_command fixture /fixture true
+'''
+        result = subprocess.run(['bash', '-c', script, 'test', str(FILE.with_name('incus.sh'))],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_subprocess_failure_is_classified_without_provider_output(self):
         token = secrets.token_urlsafe(32)
         cases = [

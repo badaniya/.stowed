@@ -483,11 +483,13 @@ labctl_incus_stack_command() (
 	helper="$(dirname "${BASH_SOURCE[0]}")/../../share/labctl/stack-wrapper.sh"
 	[[ -r $helper ]] || { labctl_die 'stack wrapper is missing'; return 1; }
 	labctl_incus_set_systemd_credential "$instance" "$LABCTL_GIT_CREDENTIAL_NAME" || return 1
-	if [[ -n ${LABCTL_LOGGO_TEMPLATE_PATH:-}${LABCTL_LOGGO_PASS_REFERENCE:-} ]]; then
-		labctl_incus_sync_loggo_template "$instance" || return 1
-	fi
+	# Template readback loads all registered inputs. Restore the environment
+	# broker first: its metadata survives a reboot, but its memory socket does not.
 	if [[ -n ${LABCTL_MONOREPO_ENV_SOURCE_PATH:-} ]]; then
 		labctl_incus_sync_monorepo_environment "$instance" "$instance" || return 1
+	fi
+	if [[ -n ${LABCTL_LOGGO_TEMPLATE_PATH:-}${LABCTL_LOGGO_PASS_REFERENCE:-} ]]; then
+		labctl_incus_sync_loggo_template "$instance" || return 1
 	fi
 	if [[ ${LABCTL_DRY_RUN:-false} == true ]]; then
 		printf '+ sandbox stack command via stdin: %s\n' "$instance"
