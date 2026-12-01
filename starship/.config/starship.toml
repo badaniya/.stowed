@@ -14,10 +14,9 @@ command_timeout = 600000
 # Timeout for starship to scan files (in milliseconds).
 scan_timeout = 500
 
-# Sets the prompt format
-# Keep native time in the old custom-clock position, before the prompt line break.
-# Explicit modules are excluded from $all, so each appears only once.
-format = "$directory$fill$all${time}$sudo$cmd_duration$line_break$jobs$battery$status$os$container$netns$shell$character"
+# Directory stays left; user/host, Git, tool details, time and duration align right.
+# Explicit time/duration/line_break/character modules are excluded from $all.
+format = "$directory$fill$all${time}$cmd_duration$line_break$character"
 
 # Starship modules
 [character]
