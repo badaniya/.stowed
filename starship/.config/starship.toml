@@ -9,13 +9,15 @@ palette = "catppuccin_mocha"
 add_newline = true
 
 # Timeout for commands executed by starship (in milliseconds).
-command_timeout = 3600000
+command_timeout = 600000
 
 # Timeout for starship to scan files (in milliseconds).
 scan_timeout = 500
 
 # Sets the prompt format
-format = "$directory$fill$all"
+# Keep native time in the old custom-clock position, before the prompt line break.
+# Explicit modules are excluded from $all, so each appears only once.
+format = "$directory$fill$all${time}$sudo$cmd_duration$line_break$jobs$battery$status$os$container$netns$shell$character"
 
 # Starship modules
 [character]
@@ -41,10 +43,10 @@ symbol = " "
 [fill]
 symbol = ' '
 
-[custom.datetime]
-command = 'date +"%H:%M:%S"'
-when = "true"
-format = '[🕐 $symbol($output)](yellow) '
+[time]
+disabled = false
+time_format = "%H:%M:%S"
+format = '[🕐 $time](yellow) '
 
 # Palette definitions
 [palettes.catppuccin_mocha]

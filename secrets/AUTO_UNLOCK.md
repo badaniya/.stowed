@@ -9,7 +9,7 @@ This opt-in mode replaces a second interactive GPG-password step with trust in t
 - Without TPM or underlying disk encryption, a complete disk/VM snapshot can expose both the host key and encrypted credential. Root compromise permits automatic unlock by design.
 - The narrowly authorized helper presets only the enrolled user's encryption-key grips. It never prints the unlock passphrase. Enrollment passes it through memory and stdin pipes, never argv, environment, or plaintext files.
 - The restricted sudo rule disables input/output logging for this helper. OS-level privileged tracing remains outside this protection.
-- A PAM **optional session** hook unlocks after login; it does not authenticate users or deny login if unlock fails. A shell-profile hook also covers environments that do not run PAM sessions.
+- A PAM **optional session** hook unlocks after login; it does not authenticate users or deny login if unlock fails. Shell profiles install only the interactive `pass` alias; they never run unlock operations. Hosts without PAM sessions rely on the on-demand wrappers.
 - GitHub, Jira and Docker launchers refill the cache on demand. Interactive `pass` is routed through `pass-unlocked` by a shell alias.
 - GPG has no documented forever-TTL setting. Enrollment sets both TTLs to 2,147,483,647 seconds, exceeding a practical agent lifetime; on-demand refill also covers agent restarts.
 
@@ -25,6 +25,10 @@ Install the `secrets` package's entrypoints, then run:
 Installation requires administrative permission. Enrollment must run in an interactive terminal. Enter the existing GPG passphrase privately once. It validates decryption of the shared Jira ciphertext without printing the token, seals the unlock payload, clears the prior cache and verifies automatic refill.
 
 Enrollment requires the shared `jira/work/token` ciphertext and Python 3. It does not synchronize GPG private keys or host-bound unlock credentials.
+
+## Shell startup and SSH
+
+With `UsePAM yes` and the session hook included by the SSH PAM configuration, SSH key and password logins can both populate the per-user GPG-agent cache without a desktop session. Reattaching to a persistent terminal session does not itself guarantee a new PAM session; on-demand wrappers cover cache loss after an agent restart. Each host requires its own enrollment. Setup migrates the old marked shell block to an alias-only block and makes an encrypted backup before changing the private profile.
 
 ## Verify
 

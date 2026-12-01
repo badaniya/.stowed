@@ -81,8 +81,9 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 export KUBECOLOR_CONFIG=~/.stowed/kubecolor/catppuccin-mocha.yaml
 
 ## Other Environment Settings ##
-if [[ -f "$HOME/.private_bash_profile" ]]; then
-    source "$HOME/.private_bash_profile"
+if [[ ${_DOTFILES_PRIVATE_PROFILE_LOADED:-} != "$$" && -f "$HOME/.private_bash_profile" ]]; then
+    source "$HOME/.private_bash_profile" && _DOTFILES_PRIVATE_PROFILE_LOADED=$$
+    typeset +x _DOTFILES_PRIVATE_PROFILE_LOADED
 fi
 
 ## Rust Cargo Environment Settings ##
