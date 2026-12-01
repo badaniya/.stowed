@@ -70,6 +70,76 @@ class ReviewPassTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("coordinator REVIEW-NVO-12 fixture/NVO-12", r.stdout)
 
+    def test_title_jira_discovery_preserves_pr_identity_and_deduplicates_keys(self):
+        self.tool('gh-work', '''printf '%s' '[{"number":12,"baseRefName":"main","title":"XCP-12, XCP-34 and XCP-12: feature"}]' ''')
+        self.tool('jira-work', '''
+printf '%s\\n' "$@" >"$HOME/jira-call"
+printf '%s' '[{"key":"XCP-12","fields":{}},{"key":"XCP-34","fields":{}}]'
+''')
+        (self.config / 'monorepo-worktree-sandbox.sh').write_text('''
+python3 - <<'PY_ENV'
+import json, os, pathlib
+(pathlib.Path(os.environ['HOME']) / 'review-env').write_text(json.dumps({k:v for k,v in os.environ.items() if k.startswith('REVIEW_')}))
+PY_ENV
+''')
+        result = self.run_script('feature/no-ticket')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        context = json.loads((self.home / 'review-env').read_text())
+        self.assertEqual(context['REVIEW_KEY'], 'REVIEW-PR-12')
+        self.assertEqual(json.loads(context.get('REVIEW_JIRA_KEYS_JSON', '[]')), ['XCP-12', 'XCP-34'])
+        self.assertEqual(context['REVIEW_JIRA_TICKET'], '')
+        self.assertEqual(context['REVIEW_JIRA_AVAILABLE'], 'true')
+        self.assertIn('key in ("XCP-12","XCP-34")', (self.home / 'jira-call').read_text())
+
+    def test_single_title_ticket_opens_directly_without_renaming_pr_workspace(self):
+        self.tool('gh-work', '''printf '%s' '[{"number":12,"baseRefName":"main","title":"XCP-12: feature"}]' ''')
+        self.tool('jira-work', '''printf '%s' '{"fields":{"summary":"Ticket summary"}}' ''')
+        (self.config / 'monorepo-worktree-sandbox.sh').write_text('''printf '%s\\n' "$1" "$REVIEW_JIRA_KEYS_JSON" "$REVIEW_JIRA_AVAILABLE"''')
+        result = self.run_script('feature/no-ticket')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['REVIEW-PR-12', '["XCP-12"]', 'true'])
+
+    def test_branch_jira_key_takes_precedence_over_pr_title(self):
+        self.tool('gh-work', '''printf '%s' '[{"number":12,"baseRefName":"main","title":"XCP-12: feature"}]' ''')
+        self.tool('jira-work', '''printf '%s\\n' "$@" >"$HOME/jira-call"; printf '%s' '{"fields":{"summary":"Branch ticket"}}' ''')
+        result = self.run_script('feature/NVO-12')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('coordinator REVIEW-NVO-12', result.stdout)
+        self.assertEqual((self.home / 'jira-call').read_text().splitlines(), ['issue', 'view', 'NVO-12', '--raw'])
+
+    def test_jira_pane_uses_native_ticket_list_or_single_issue_view(self):
+        project = self.home / 'review-tree'
+        project.mkdir()
+        state = self.home / 'review-state'
+        state.mkdir()
+        self.tool('herdr', '''
+if [[ $1 == pane && $2 == run && $4 == *'issue '* ]]; then
+  printf '%s' "$4" >"$HOME/jira-command"
+fi
+printf '%s\\n' '{"result":{"root_pane":{"pane_id":"fixture-pane"},"pane":{"pane_id":"fixture-split"}}}'
+''')
+        self.tool('jira-work', 'printf "%s\\n" "$@" >"$HOME/opened-jira"')
+        for keys in (['XCP-12', 'XCP-34'], ['XCP-12']):
+            with self.subTest(keys=keys):
+                env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ':' + os.environ['PATH'],
+                           REVIEW_JIRA_KEYS_JSON=json.dumps(keys), REVIEW_JIRA_AVAILABLE='true')
+                result = subprocess.run(['bash', '-c', 'source "$1"; REVIEW_BRANCH=fixture/branch; REVIEW_PR_NUMBER=12; review_create_tabs workspace agent-tab agent-pane "$2" "$3" REVIEW-PR-12 ""', '_', str(SCRIPT), str(project), str(state)], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                launched = subprocess.run(['bash', '-c', (self.home / 'jira-command').read_text()], env=env, capture_output=True, text=True)
+                self.assertEqual(launched.returncode, 0, launched.stderr)
+                expected = ['issue', 'view', 'XCP-12'] if len(keys) == 1 else ['issue', 'list', '--jql', 'project IS NOT EMPTY AND key in ("XCP-12","XCP-34")']
+                self.assertEqual((self.home / 'opened-jira').read_text().splitlines(), expected)
+
+    def test_title_jira_lookup_failure_or_empty_list_never_blocks_review(self):
+        self.tool('gh-work', '''printf '%s' '[{"number":12,"baseRefName":"main","title":"XCP-12 and XCP-34"}]' ''')
+        (self.config / 'monorepo-worktree-sandbox.sh').write_text('''printf '%s\\n' "$1" "$REVIEW_JIRA_AVAILABLE"''')
+        for body in ('exit 1', 'echo "[]"', 'echo malformed-json', "echo '[1,null]'"):
+            with self.subTest(response=body):
+                self.tool('jira-work', body)
+                result = self.run_script('feature/no-ticket')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), ['REVIEW-PR-12', 'false'])
+
     def test_tuicr_large_pr_uses_pinned_merge_base_range_without_checkout(self):
         repo = self.home / 'real-review'
         repo.mkdir()

@@ -105,7 +105,7 @@ review_dash_config() {
 
 review_create_tabs() {
   local workspace=$1 agent_tab=$2 agent_pane=$3 project=$4 state=$5 key=$6 jira=$7
-  local tab_json pane split_json split_pane command dash_config
+  local tab_json pane split_json split_pane command dash_config jira_keys jira_count jira_jql
   local work_gh="$HOME/.local/bin/gh-work" review_script="$HOME/.config/herdr-spreader/monorepo-review-sandbox.sh"
   dash_config="$state/${key}.gh-dash.yml"
   review_dash_config "$REVIEW_BRANCH" "$dash_config" || return 1
@@ -117,7 +117,16 @@ review_create_tabs() {
   if [[ ${REVIEW_JIRA_AVAILABLE:-false} == true ]]; then
     tab_json=$(herdr tab create --workspace "$workspace" --cwd "$project" --label '2 - JIRA/PR' --no-focus)
     pane=$(jq -er '.result.root_pane.pane_id' <<<"$tab_json")
-    printf -v command '%q issue view %q' "$HOME/.local/bin/jira-work" "$jira"
+    jira_keys=${REVIEW_JIRA_KEYS_JSON:-}
+    [[ -n $jira_keys ]] || jira_keys=$(jq -cn --arg key "$jira" '[$key]')
+    jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and test("^[A-Z][A-Z0-9]+-[0-9]+$"))' >/dev/null <<<"$jira_keys" || return 1
+    jira_count=$(jq 'length' <<<"$jira_keys")
+    if ((jira_count == 1)); then
+      printf -v command '%q issue view %q' "$HOME/.local/bin/jira-work" "$(jq -r '.[0]' <<<"$jira_keys")"
+    else
+      jira_jql=$(jq -r '"project IS NOT EMPTY AND key in (" + (map(@json) | join(",")) + ")"' <<<"$jira_keys")
+      printf -v command '%q issue list --jql %q' "$HOME/.local/bin/jira-work" "$jira_jql"
+    fi
     herdr pane run "$pane" "$command"
   else
     tab_json=$(herdr tab create --workspace "$workspace" --cwd "$project" --label '2 - PR' --no-focus)
@@ -189,27 +198,42 @@ review_main() {
     review_error "shared repository is missing: $bare"
     return 1
   }
-  pr_json=$(cd "$bare" && "$HOME/.local/bin/gh-work" pr list --repo "$(git config --get remote.origin.url)" --head "$REVIEW_BRANCH" --state open --json number,baseRefName) || return 1
+  pr_json=$(cd "$bare" && "$HOME/.local/bin/gh-work" pr list --repo "$(git config --get remote.origin.url)" --head "$REVIEW_BRANCH" --state open --json number,baseRefName,title) || return 1
   jq -e 'type == "array" and length == 1 and (.[0].number | type == "number" and . > 0 and floor == .) and (.[0].baseRefName | type == "string" and length > 0)' >/dev/null <<<"$pr_json" || {
     review_error 'expected exactly one open PR with a base branch for this review branch'
     return 1
   }
   REVIEW_PR_NUMBER=$(jq -r '.[0].number' <<<"$pr_json")
   base=$(jq -r '.[0].baseRefName' <<<"$pr_json")
+  # Workspace identity stays branch/PR-based even when the title mentions Jira.
+  key="REVIEW-PR-${REVIEW_PR_NUMBER}"
+  [[ -z $jira ]] || key="REVIEW-$jira"
+  REVIEW_JIRA_KEYS_JSON=$(python3 -c '
+import json, re, sys
+pr = json.load(sys.stdin)[0]
+keys = [sys.argv[1]] if sys.argv[1] else re.findall(r"(?<![A-Za-z0-9_])[A-Z][A-Z0-9]+-[0-9]+(?![A-Za-z0-9_])", pr.get("title") or "")
+print(json.dumps(list(dict.fromkeys(keys)), separators=(",", ":")))
+' "$jira" <<<"$pr_json") || return 1
   REVIEW_JIRA_AVAILABLE=false
   REVIEW_JIRA_TITLE=''
-  if [[ -n $jira ]]; then
-    key="REVIEW-$jira"
-    if jira_json=$("$HOME/.local/bin/jira-work" issue view "$jira" --raw 2>/dev/null) && jq -e 'type == "object" and (.fields | type == "object")' >/dev/null 2>&1 <<<"$jira_json"; then
+  local jira_count jira_key jira_jql
+  jira_count=$(jq 'length' <<<"$REVIEW_JIRA_KEYS_JSON")
+  if ((jira_count == 1)); then
+    jira_key=$(jq -r '.[0]' <<<"$REVIEW_JIRA_KEYS_JSON")
+    if jira_json=$("$HOME/.local/bin/jira-work" issue view "$jira_key" --raw 2>/dev/null) && jq -e 'type == "object" and (.fields | type == "object")' >/dev/null 2>&1 <<<"$jira_json"; then
       REVIEW_JIRA_AVAILABLE=true
       jira_title=$(jq -r '.fields.summary // empty' <<<"$jira_json" 2>/dev/null || true)
       REVIEW_JIRA_TITLE=${jira_title//$'\n'/ }
     fi
-  else
-    key="REVIEW-PR-${REVIEW_PR_NUMBER}"
+  elif ((jira_count > 1)); then
+    jira_jql=$(jq -r '"project IS NOT EMPTY AND key in (" + (map(@json) | join(",")) + ")"' <<<"$REVIEW_JIRA_KEYS_JSON")
+    if jira_json=$("$HOME/.local/bin/jira-work" issue list --jql "$jira_jql" --raw 2>/dev/null) && jira_json=$(jq -ce 'if type == "array" then . elif type == "object" and (.issues | type) == "array" then .issues else empty end' <<<"$jira_json" 2>/dev/null); then
+      REVIEW_JIRA_KEYS_JSON=$(jq -c --argjson requested "$REVIEW_JIRA_KEYS_JSON" 'map(select(type == "object") | .key | select(type == "string")) as $found | $requested | map(select(. as $key | $found | index($key)))' <<<"$jira_json")
+      [[ $(jq 'length' <<<"$REVIEW_JIRA_KEYS_JSON") == 0 ]] || REVIEW_JIRA_AVAILABLE=true
+    fi
   fi
   export REVIEW_MODE=true MONO_REVIEW_MODE=true REVIEW_KEY="$key" REVIEW_JIRA_TICKET="$jira"
-  export REVIEW_JIRA_AVAILABLE REVIEW_JIRA_TITLE REVIEW_PR_NUMBER REVIEW_PR_BASE="$base"
+  export REVIEW_JIRA_AVAILABLE REVIEW_JIRA_TITLE REVIEW_JIRA_KEYS_JSON REVIEW_PR_NUMBER REVIEW_PR_BASE="$base"
   state="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-spreader"
   mkdir -p "$state"
   exec 9>"$state/$key.lock"
