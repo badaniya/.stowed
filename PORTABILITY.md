@@ -95,6 +95,22 @@ or a sandbox. The worker skips the parent check. Check mode does not test provid
 login or Kubernetes access. Build-pane guest tools remain the golden image and
 labctl's responsibility; no image is rebuilt by host-tool provisioning.
 
+## Cancelling an in-progress review for deletion
+
+The **Delete MONOREPO-REVIEW** action normally refuses to delete a review while
+its bootstrap/build lock is held. Enter `REVIEW-PR-10789 --force` (or a review
+Jira identity) to cancel that review's bootstrap before normal deletion.
+Combine with `--keep-worktrees` to retain local files and state. Without that
+option, uncommitted worktree files are removed as in ordinary review deletion;
+local and remote PR branches are retained.
+
+Force cancellation requires Linux pidfd support. It verifies the current user's
+bootstrap script, exact review identity, detached session and inherited lock
+file before signalling processes in that session. It tries TERM, then KILL if
+needed, and must reacquire the original lock before deleting anything. Unknown
+lock holders, foreign worktrees and workers that cannot be stopped remain errors.
+The lock file is never removed to bypass an active build.
+
 ## Build-pane reconnect history
 
 Creation and Attach share a pane-session command generator. Each host pane gets

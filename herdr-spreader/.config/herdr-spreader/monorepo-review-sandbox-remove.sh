@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 # Destroy a monorepo review sandbox and force-remove its worktree.
 # The local PR branch (incl. unpushed commits) and the remote branch are retained.
-# Usage: monorepo-review-sandbox-remove.sh '<JIRA#|REVIEW-JIRA#|REVIEW-PR-#>[-SUFFIX] [--keep-worktrees]'
+# Usage: monorepo-review-sandbox-remove.sh '<JIRA#|REVIEW-JIRA#|REVIEW-PR-#>[-SUFFIX] [--keep-worktrees] [--force]'
 set -euo pipefail
 
 error() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 if (($# == 1)); then read -r -a args <<<"$1"; else args=("$@"); fi
-((${#args[@]} >= 1 && ${#args[@]} <= 2)) || error 'Usage: monorepo-review-sandbox-remove.sh <JIRA#|REVIEW-PR-#> [--keep-worktrees]'
+((${#args[@]} >= 1 && ${#args[@]} <= 3)) || error 'Usage: monorepo-review-sandbox-remove.sh <JIRA#|REVIEW-PR-#> [--keep-worktrees] [--force]'
 ticket=${args[0]#REVIEW-}
 # Preserve optional safe suffixes so test sandboxes target their own resources.
 [[ $ticket =~ ^[A-Z][A-Z0-9]+-[0-9]+(-[A-Z0-9]+)*$ || $ticket =~ ^PR-[1-9][0-9]*(-[A-Z0-9]+)*$ ]] ||
   error 'invalid review identity; use a Jira key or REVIEW-PR-<number>, optionally followed by -SUFFIX'
 keep=false
-case ${args[1]:-} in
-  '') ;;
-  --keep-worktrees) keep=true ;;
-  *) error 'Usage: monorepo-review-sandbox-remove.sh <JIRA#|REVIEW-PR-#> [--keep-worktrees]' ;;
-esac
+force=false
+for option in "${args[@]:1}"; do
+  case $option in
+    --keep-worktrees) keep=true ;;
+    --force) force=true ;;
+    *) error 'Usage: monorepo-review-sandbox-remove.sh <JIRA#|REVIEW-PR-#> [--keep-worktrees] [--force]' ;;
+  esac
+done
 key="REVIEW-$ticket"
 root=${WS_ROOT:-"$HOME/workspace/${WS_OWNER:-${USER:?}}"}
 root=$(cd "$root" && pwd -P)
@@ -31,26 +34,39 @@ labctl="$HOME/.local/bin/labctl"
 [[ ! -L $project && ! -L $state && ! -L $state/$key.lock ]] || error 'review project/state must not be symlinks'
 mkdir -p "$state"
 exec 9>"$state/$key.lock"
-flock -n 9 || error "$key is already preparing/building; retry after bootstrap finishes"
 
-registered=false
-if [[ $keep == false && -e $project ]]; then
-  [[ -d $bare && -f $project/.git && ! -L $project/.git ]] || error "not a monorepo review worktree: $project"
-  gitfile=$(<"$project/.git")
-  [[ $gitfile == 'gitdir: '* ]] || error "not a monorepo review worktree: $project"
-  gitdir=${gitfile#gitdir: }
-  [[ $gitdir == /* ]] || gitdir="$project/$gitdir"
-  if [[ -d $gitdir ]]; then
-    common=$(git -C "$project" rev-parse --path-format=absolute --git-common-dir)
-    [[ $(realpath -- "$common") == "$(realpath -- "$bare")" ]] || error "worktree belongs to another repository: $project"
-    registered=true
-  else
-    # Lost registration: the checkout survives but its admin dir is gone.
-    # Only accept it when the gitfile still names this bare repo's worktrees.
-    [[ $(realpath -m -- "${gitdir%/*}") == "$(realpath -- "$bare")/worktrees" ]] ||
-      error "worktree gitfile points outside $bare: $project"
+validate_worktree() {
+  registered=false
+  if [[ $keep == false && -e $project ]]; then
+    [[ -d $bare && -f $project/.git && ! -L $project/.git ]] || error "not a monorepo review worktree: $project"
+    gitfile=$(<"$project/.git")
+    [[ $gitfile == 'gitdir: '* ]] || error "not a monorepo review worktree: $project"
+    gitdir=${gitfile#gitdir: }
+    [[ $gitdir == /* ]] || gitdir="$project/$gitdir"
+    if [[ -d $gitdir ]]; then
+      common=$(git -C "$project" rev-parse --path-format=absolute --git-common-dir)
+      [[ $(realpath -- "$common") == "$(realpath -- "$bare")" ]] || error "worktree belongs to another repository: $project"
+      registered=true
+    else
+      # Lost registration: the checkout survives but its admin dir is gone.
+      # Only accept it when the gitfile still names this bare repo's worktrees.
+      [[ $(realpath -m -- "${gitdir%/*}") == "$(realpath -- "$bare")/worktrees" ]] ||
+        error "worktree gitfile points outside $bare: $project"
+    fi
   fi
+}
+
+if ! flock -n 9; then
+  [[ $force == true ]] || error "$key is already preparing/building; retry after bootstrap finishes or use --force to cancel it"
+  # Prove the checkout identity before stopping anything, then revalidate under
+  # the lock. Never unlink the lock file or delete beneath a live worker.
+  validate_worktree
+  python3 "$(dirname "${BASH_SOURCE[0]}")/cancel-review-bootstrap.py" \
+    --worker-script "$(dirname "${BASH_SOURCE[0]}")/monorepo-worktree-sandbox.sh" \
+    --ticket "$key" --lock "$state/$key.lock" || error 'could not safely cancel bootstrap; no deletion attempted'
+  flock -w 5 9 || error 'bootstrap lock is still held; no deletion attempted'
 fi
+validate_worktree
 workspace_inventory=$(herdr workspace list)
 workspace_ids=$(jq -r --arg key "$key" \
   '.result.workspaces[] | select(.label == $key or (.label | startswith($key + " "))) | .workspace_id' <<<"$workspace_inventory")

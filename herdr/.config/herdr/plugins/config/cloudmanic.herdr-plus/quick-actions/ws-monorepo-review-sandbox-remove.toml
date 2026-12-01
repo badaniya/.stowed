@@ -3,5 +3,5 @@ type = "form"
 command = "bash ~/.config/herdr-spreader/action-bootstrap.sh --scope sandbox-delete -- python3 ~/.config/herdr-spreader/herdr-action-errors.py run --name 'Agent Sandbox Workspace: Delete MONOREPO-REVIEW' -- bash ~/.config/herdr-spreader/monorepo-review-sandbox-remove-notify.sh '{{.Value}}'"
 
 [form]
-prompt = "DESTRUCTIVE: destroys the review sandbox and force-removes the review worktree; preserves the PR branch; add --keep-worktrees to retain it"
-placeholder = "ABC-123 or REVIEW-PR-123 [--keep-worktrees]"
+prompt = "DESTRUCTIVE: deletes the review sandbox/worktree; preserves the PR branch. Add --force to cancel an active build, --keep-worktrees to retain files."
+placeholder = "ABC-123 or REVIEW-PR-123 [--force] [--keep-worktrees]"
