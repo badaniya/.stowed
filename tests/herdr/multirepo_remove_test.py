@@ -141,11 +141,8 @@ fi
     def test_rejects_malformed_aliases_before_any_destruction(self):
         for ticket in ('MULTI-12-MONO-extra', 'MULTI-12-mono', 'ABC-12-MONO',
                        'MULTI-12-MONO/../MULTI-12', 'MULTI - 12-MONO',
-                       'MULTI-12-MONO --unknown',
-                       'MULTI-12-MONO --force --keep-worktrees'):
+                       'MULTI-12-MONO --unknown'):
             for shared in (False, True):
-                if shared and ticket.endswith('--force --keep-worktrees'):
-                    continue  # The dedicated launcher owns the conflicting-flag check.
                 with self.subTest(ticket=ticket, shared=shared):
                     result = self.remove(ticket, shared=shared)
                     self.assertNotEqual(result.returncode, 0)

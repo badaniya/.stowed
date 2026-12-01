@@ -67,6 +67,11 @@ if ! flock -n 9; then
   flock -w 5 9 || error 'bootstrap lock is still held; no deletion attempted'
 fi
 validate_worktree
+idle_check=(--check-idle)
+[[ $force == false ]] || idle_check=(--if-running --allow-log-proof)
+python3 "$(dirname "${BASH_SOURCE[0]}")/cancel-review-bootstrap.py" "${idle_check[@]}" \
+  --worker-script "$(dirname "${BASH_SOURCE[0]}")/monorepo-worktree-sandbox.sh" \
+  --ticket "$key" --lock "$state/$key.lock" || error 'bootstrap is still active; no deletion attempted'
 workspace_inventory=$(herdr workspace list)
 workspace_ids=$(jq -r --arg key "$key" \
   '.result.workspaces[] | select(.label == $key or (.label | startswith($key + " "))) | .workspace_id' <<<"$workspace_inventory")

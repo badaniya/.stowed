@@ -4,15 +4,16 @@
 # the extra repo worktree and aggregate context). --keep-worktrees destroys only
 # the sandbox and closes the Herdr workspace.
 #
-# Usage: monorepo-worktree-sandbox-remove.sh '<JIRA#> [--keep-worktrees]'
+# Usage: monorepo-worktree-sandbox-remove.sh '<JIRA#> [--keep-worktrees] [--force]'
 set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "${BASH_SOURCE[0]}")/private-env.sh"
 # Multirepo tickets are optional; without MULTIREPO_TICKET_PREFIX none match.
 multirepo_prefix=$(private_env_name MULTIREPO_TICKET_PREFIX 2>/dev/null) || multirepo_prefix=
 
+error() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usage() {
-	echo "Usage: monorepo-worktree-sandbox-remove.sh <JIRA#> [--keep-worktrees]" >&2
+	echo "Usage: monorepo-worktree-sandbox-remove.sh <JIRA#> [--keep-worktrees] [--force]" >&2
 	exit 1
 }
 
@@ -35,9 +36,10 @@ fi
 	exit 1
 }
 keep=false
+force=false
 for argument in "${args[@]:1}"; do
 	case $argument in
-	--force) ;;
+	--force) force=true ;;
 	--keep-worktrees) keep=true ;;
 	*) usage ;;
 	esac
@@ -101,14 +103,51 @@ fi
 multirepo=false
 [[ -n $multirepo_prefix && $ticket == "${multirepo_prefix}"-* ]] && multirepo=true
 
-if [[ $multirepo == true && $keep == false ]]; then
-	# shellcheck source=/dev/null
-	source "$(dirname "${BASH_SOURCE[0]}")/multirepo-worktree.sh"
-	multirepo_worktree_paths_validate "$workspace_root" "$owner" "$ticket"
-	if [[ -e $project_root/$(multirepo_extra) ]]; then
-		multirepo_worktree_validate "$workspace_root" "$owner" "$ticket"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-spreader"
+validate_paths() {
+	local gitfile gitdir common
+	[[ ! -L $project_root && ! -L $mono_dir && ! -L $state && ! -L $state/$ticket.lock ]] ||
+		error 'workspace project/state must not be symlinks'
+	if [[ $keep == false && -e $mono_dir/.git ]]; then
+		[[ -f $mono_dir/.git && ! -L $mono_dir/.git && -d $bare_repo ]] || error 'not a monorepo worktree'
+		gitfile=$(<"$mono_dir/.git")
+		[[ $gitfile == 'gitdir: '* ]] || error 'not a monorepo worktree'
+		gitdir=${gitfile#gitdir: }
+		[[ $gitdir == /* ]] || gitdir="$mono_dir/$gitdir"
+		if [[ -d $gitdir ]]; then
+			common=$(git -C "$mono_dir" rev-parse --path-format=absolute --git-common-dir)
+			[[ $(realpath -- "$common") == "$(realpath -- "$bare_repo")" ]] || error 'worktree belongs to another repository'
+		else
+			[[ $(realpath -m -- "${gitdir%/*}") == "$(realpath -- "$bare_repo")/worktrees" ]] || error 'worktree gitfile points outside the monorepo'
+		fi
 	fi
+	if [[ $multirepo == true && $keep == false ]]; then
+		# shellcheck source=/dev/null
+		source "$(dirname "${BASH_SOURCE[0]}")/multirepo-worktree.sh"
+		multirepo_worktree_paths_validate "$workspace_root" "$owner" "$ticket"
+		if [[ -e $project_root/$(multirepo_extra) ]]; then
+			multirepo_worktree_validate "$workspace_root" "$owner" "$ticket"
+		fi
+	fi
+}
+
+[[ ! -L $state && ! -L $state/$ticket.lock ]] || error 'workspace state/lock must not be symlinks'
+mkdir -p "$state"
+exec 9>"$state/$ticket.lock"
+if ! flock -n 9; then
+	[[ $force == true ]] || error "$ticket is already preparing/building; retry after bootstrap finishes or use --force to cancel it"
+	validate_paths
+	python3 "$(dirname "${BASH_SOURCE[0]}")/cancel-review-bootstrap.py" \
+		--worker-script "$(dirname "${BASH_SOURCE[0]}")/monorepo-worktree-sandbox.sh" \
+		--ticket "$ticket" --lock "$state/$ticket.lock" || error 'could not safely cancel bootstrap; no deletion attempted'
+	flock -w 5 9 || error 'bootstrap lock is still held; no deletion attempted'
 fi
+validate_paths
+idle_check=(--check-idle)
+[[ $force == false ]] || idle_check=(--if-running --allow-log-proof)
+python3 "$(dirname "${BASH_SOURCE[0]}")/cancel-review-bootstrap.py" "${idle_check[@]}" \
+	--worker-script "$(dirname "${BASH_SOURCE[0]}")/monorepo-worktree-sandbox.sh" \
+	--ticket "$ticket" --lock "$state/$ticket.lock" || error 'bootstrap is still active; no deletion attempted'
 
 printf -v destroy_command '%q %q %q %q' "$labctl" destroy "$ticket" --yes
 printf '→ Destroying Incus sandbox %s…\n' "$ticket"

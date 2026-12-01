@@ -3,5 +3,5 @@ type = "form"
 command = "bash ~/.config/herdr-spreader/action-bootstrap.sh --scope sandbox-delete -- python3 ~/.config/herdr-spreader/herdr-action-errors.py run --name 'Agent Sandbox Workspace: Delete MONOREPO-WORKTREE' -- bash ~/.config/herdr-spreader/monorepo-worktree-sandbox-remove-notify.sh '{{.Value}}'"
 
 [form]
-prompt = "DESTRUCTIVE: destroys the sandbox and force-removes the monorepo worktree and ticket branch; add --keep-worktrees to retain them"
-placeholder = "ABC-123 [--keep-worktrees]"
+prompt = "DESTRUCTIVE: deletes the sandbox, worktree and ticket branch. Add --force to cancel an active build, --keep-worktrees to retain files and branch."
+placeholder = "ABC-123 [--force] [--keep-worktrees]"

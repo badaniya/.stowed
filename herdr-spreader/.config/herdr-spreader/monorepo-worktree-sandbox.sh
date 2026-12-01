@@ -489,6 +489,20 @@ fi
 # usable immediately while the detached worker records the stage outcomes.
 validate_monitor_configuration || exit 1
 validate_pane_configuration || exit 1
+# Review launches already inherit fd 9 from review_main. Ordinary launches must
+# hold the same per-ticket lock, inherited by their detached bootstrap session.
+if [[ $review_mode != true ]]; then
+	[[ ! -L $state_dir && ! -L $state_dir/$ticket.lock ]] || {
+		printf 'Error: workspace state/lock must not be symlinks\n' >&2
+		exit 1
+	}
+	mkdir -p "$state_dir"
+	exec 9>"$state_dir/$ticket.lock"
+	flock -n 9 || {
+		printf 'Error: %s is already preparing/building or being deleted\n' "$ticket" >&2
+		exit 1
+	}
+fi
 # Validate private launch inputs before touching any worktree/context trees.
 # The base creator safely resumes an existing branch/worktree without reset.
 WS_DEFER_WORKSPACE=true bash "${spreader_dir}/monorepo-worktree-sandbox-base.sh" "${args[@]}"

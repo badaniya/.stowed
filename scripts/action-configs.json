@@ -114,6 +114,7 @@
         "herdr-spreader/.config/herdr-spreader/agent-sandbox-attach.sh",
         "herdr-spreader/.config/herdr-spreader/agent-sandbox-control-dialog.sh",
         "herdr-spreader/.config/herdr-spreader/agent-sandbox-control.sh",
+        "herdr-spreader/.config/herdr-spreader/cancel-review-bootstrap.py",
         "herdr-spreader/.config/herdr-spreader/claude-workspace-trust.py",
         "herdr-spreader/.config/herdr-spreader/herdr-action-errors.py",
         "herdr-spreader/.config/herdr-spreader/install-pane-shell.py",

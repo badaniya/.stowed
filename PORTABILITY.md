@@ -95,21 +95,30 @@ or a sandbox. The worker skips the parent check. Check mode does not test provid
 login or Kubernetes access. Build-pane guest tools remain the golden image and
 labctl's responsibility; no image is rebuilt by host-tool provisioning.
 
-## Cancelling an in-progress review for deletion
+## Cancelling an in-progress sandbox for deletion
 
-The **Delete MONOREPO-REVIEW** action normally refuses to delete a review while
-its bootstrap/build lock is held. Enter `REVIEW-PR-10789 --force` (or a review
-Jira identity) to cancel that review's bootstrap before normal deletion.
-Combine with `--keep-worktrees` to retain local files and state. Without that
-option, uncommitted worktree files are removed as in ordinary review deletion;
-local and remote PR branches are retained.
+All three **Delete MONOREPO-REVIEW**, **Delete MONOREPO-WORKTREE** and
+**Delete MULTI-REPO-WORKTREE** actions use the same explicit cancellation policy:
+normal deletion refuses an active bootstrap; `--force` cancels only the verified
+target bootstrap before normal deletion. For example, enter
+`REVIEW-PR-10789 --force`, `ABC-123 --force`, or `MULTI-10 --force` in the matching
+action. `--force --keep-worktrees` retains local files and branches. MULTI-REPO
+deletion never implicitly adds `--force`; existing force-removal of worktrees is
+separate from permission to cancel an active build.
 
-Force cancellation requires Linux pidfd support. It verifies the current user's
-bootstrap script, exact review identity, detached session and inherited lock
-file before signalling processes in that session. It tries TERM, then KILL if
-needed, and must reacquire the original lock before deleting anything. Unknown
-lock holders, foreign worktrees and workers that cannot be stopped remain errors.
-The lock file is never removed to bypass an active build.
+Without `--keep-worktrees`, uncommitted worktree files are removed. Review deletion
+preserves local/remote PR branches; ordinary mono/multirepo deletion retains its
+existing local ticket-branch cleanup. These options do not change remote branches.
+
+Creation and deletion share a per-ticket lock, inherited by the detached worker.
+Force cancellation requires Linux pidfd support and verifies the current user's
+bootstrap script, exact ticket identity, detached session and inherited lock file
+before signalling. For ordinary workers started before locking was introduced,
+explicit force also accepts the exact state-log inode on both stdout and stderr
+as ownership evidence; unverified workers still block deletion. It tries TERM,
+then KILL if needed, and must hold the original lock before deleting anything.
+Unknown lock holders, foreign worktrees and workers that cannot be stopped remain
+errors. The lock file is never removed to bypass an active build.
 
 ## Build-pane reconnect history
 

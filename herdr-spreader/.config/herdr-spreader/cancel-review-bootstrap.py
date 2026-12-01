@@ -23,17 +23,25 @@ def processes():
             if path.name.isdigit() and (info := process(path.name)) and info['state'] != 'Z']
 
 
-def verified_worker(info, script, ticket, lock):
+def matches_launch(info, script, ticket):
+    if info['uid'] != os.getuid():
+        return False
+    try:
+        args = (Path('/proc') / str(info['pid']) / 'cmdline').read_bytes().rstrip(b'\0').decode(errors='surrogateescape').split('\0')
+        return (len(args) >= 3 and Path(args[0]).name == 'bash'
+                and Path(args[1]).resolve() == script.resolve() and args[2] == ticket)
+    except (OSError, ValueError):
+        return False
+
+
+def verified_worker(info, script, ticket, lock, require_lock=True):
     pid = info['pid']
-    if info['uid'] != os.getuid() or info['sid'] != pid or info['pgid'] != pid or pid == os.getsid(0):
+    if not matches_launch(info, script, ticket) or info['sid'] != pid or info['pgid'] != pid or pid == os.getsid(0):
         return False
     try:
         root = Path('/proc') / str(pid)
-        args = (root / 'cmdline').read_bytes().rstrip(b'\0').decode(errors='surrogateescape').split('\0')
-        return (len(args) >= 3 and Path(args[0]).name == 'bash'
-                and Path(args[1]).resolve() == script.resolve() and args[2] == ticket
-                and b'SANDBOX_BOOTSTRAP_WORKER=true' in (root / 'environ').read_bytes().split(b'\0')
-                and os.path.samestat((root / 'fd/9').stat(), lock.stat()))
+        return (b'SANDBOX_BOOTSTRAP_WORKER=true' in (root / 'environ').read_bytes().split(b'\0')
+                and (not require_lock or os.path.samestat((root / 'fd/9').stat(), lock.stat())))
     except (OSError, ValueError):
         return False
 
@@ -54,13 +62,25 @@ def send(info, sig):
         os.close(fd)
 
 
-def cancel(script, ticket, lock):
+def cancel(script, ticket, lock, if_running=False, allow_log_proof=False):
     if not hasattr(os, 'pidfd_open') or not hasattr(signal, 'pidfd_send_signal'):
         raise RuntimeError('safe process signalling requires Linux pidfd support')
-    workers = [info for info in processes() if verified_worker(info, script, ticket, lock)]
+    workers = [info for info in processes() if verified_worker(info, script, ticket, lock, require_lock=False)]
+    if not workers and if_running:
+        if any(matches_launch(info, script, ticket) for info in processes()):
+            raise RuntimeError('launcher is still preparing outside a verified worker session; retry after it detaches')
+        return
     if len(workers) != 1:
         raise RuntimeError('cannot identify exactly one owned bootstrap worker; nothing was stopped')
     worker = workers[0]
+    if not verified_worker(worker, script, ticket, lock):
+        # Pre-locking ordinary workers can be identified by their exact state
+        # log, but only when the caller explicitly permits this upgrade path.
+        log = lock.with_suffix('.log')
+        root = Path('/proc') / str(worker['pid'])
+        if (not allow_log_proof or log.is_symlink()
+                or not all(os.path.samestat((root / f'fd/{fd}').stat(), log.stat()) for fd in (1, 2))):
+            raise RuntimeError('worker has neither a verified lock nor an allowed state-log identity')
     known_members = set()
     print(f'Warn: Cancelling the active bootstrap for {ticket} before deletion.', flush=True)
     for sig, duration in ((signal.SIGTERM, 3), (signal.SIGKILL, 2)):
@@ -94,9 +114,17 @@ def main():
     parser.add_argument('--worker-script', required=True, type=Path)
     parser.add_argument('--ticket', required=True)
     parser.add_argument('--lock', required=True, type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--check-idle', action='store_true')
+    modes.add_argument('--if-running', action='store_true')
+    parser.add_argument('--allow-log-proof', action='store_true')
     args = parser.parse_args()
     try:
-        cancel(args.worker_script, args.ticket, args.lock)
+        if args.check_idle:
+            if any(matches_launch(info, args.worker_script, args.ticket) for info in processes()):
+                raise RuntimeError('bootstrap is still active; use --force to cancel the verified session')
+        else:
+            cancel(args.worker_script, args.ticket, args.lock, args.if_running, args.allow_log_proof)
     except (OSError, RuntimeError) as error:
         print(f'Error: {error}', file=sys.stderr)
         return 1
