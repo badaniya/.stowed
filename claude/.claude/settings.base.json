@@ -4,7 +4,8 @@
     "CC_LANGFUSE_DEBUG": "true",
     "LANGFUSE_HOST": "http://localhost:3000",
     "LANGFUSE_USER_ID": "badaniya",
-    "TRACE_TO_LANGFUSE": "true"
+    "TRACE_TO_LANGFUSE": "true",
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "50"
   },
   "permissions": {
     "allow": [
@@ -179,7 +180,6 @@
       "effortLevel": "medium"
     }
   },
-  "autoCompactWindow": 180000,
   "skipDangerousModePermissionPrompt": true,
   "theme": "auto"
 }
