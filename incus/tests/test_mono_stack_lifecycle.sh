@@ -23,6 +23,8 @@ labctl_workspace_ticket_root() { printf '%s\n' "$fixture_root"; }
 labctl_incus_instance_exists() { return 0; }
 labctl_incus_is_running() { return 0; }
 labctl_incus_workspace_is_mounted() { return 0; }
+# Guest installation is tested separately; this fixture runs without Incus.
+labctl_incus_ensure_db_bootstrap() { return 0; }
 labctl_incus_stack_command() {
   printf 'guest-call\n' >> "$temp_dir/calls"
   # The real DB guard has its own Docker/schema regression suite. This generic

@@ -191,6 +191,14 @@ class SandboxAttachTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.writes(), [])
 
+    def test_missing_guest_shell_setup_fails_before_any_pane_mutation(self):
+        (self.bin / 'sg').write_text('#!/bin/sh\ncase "$*" in *"test -x /usr/bin/zsh"*) exit 42;; esac\nexit 0\n')
+        result = self.run_attach('ABC-20130')
+        self.assert_no_writes(result)
+        self.assertIn('Zsh/Starship', result.stderr)
+        self.assertIn('provision', result.stderr.lower())
+        self.assertFalse(any(row[:2] in (['pane', 'split'], ['pane', 'move'], ['pane', 'rename']) for row in self.calls()))
+
     def test_six_second_startup_succeeds_by_default_and_honors_explicit_timeout(self):
         # A five-second default reports failure even though Incus attaches at six.
         spec = importlib.util.spec_from_file_location('sandbox_attach', LAUNCHER.with_suffix('.py'))

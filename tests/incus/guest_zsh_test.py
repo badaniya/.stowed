@@ -28,12 +28,15 @@ class GuestZshTests(unittest.TestCase):
         self.assertIn('vimcmd_symbol = "[❮](rosewater)"', output)
         for emoji in ['🤞', '🫵', '💪']:
             self.assertNotIn(emoji, output)
-        self.assertIn('format = "$directory$fill$all$container${custom.datetime}$line_break$character"', output)
-        container = tomllib.loads(output)['container']
+        config = tomllib.loads(output)
+        self.assertEqual(config['format'], '$directory$fill$all$container${time}$cmd_duration$line_break$character')
+        container = config['container']
         self.assertEqual(container['format'], 'via [$symbol Incus]($style) ')
         self.assertEqual(container['symbol'], '󰆧')
         self.assertEqual(container['style'], 'bold maroon')
-        self.assertIn('[custom.datetime]', output)
+        self.assertNotIn('${custom.datetime}', config['format'])
+        self.assertEqual(config['time'], tomllib.loads(source)['time'])
+        self.assertFalse(config['time']['disabled'])
         self.assertEqual(STARSHIP.read_text(), source)
 
     def test_prompt_layout_preserves_other_host_modules(self):

@@ -325,6 +325,20 @@ def load_sandbox_record(ticket):
     return instance, record, workspace_type
 
 
+def require_guest_shell(project, instance):
+    # Read-only preflight before layout changes or input. An Incus connection
+    # alone is not proof that the managed interactive shell is available.
+    check = ('test -x /usr/bin/zsh && command -v starship >/dev/null 2>&1 '
+             '&& test -r /usr/local/share/labctl/zsh/zshrc '
+             '&& test -r /usr/local/share/labctl/zsh/zprofile '
+             '&& test -r /usr/local/share/labctl/zsh/starship.toml')
+    command = shlex.join(['incus', '--project', project, 'exec', instance,
+                          '--', 'sh', '-c', check])
+    result = subprocess.run(['sg', 'incus-admin', '-c', command], capture_output=True)
+    if result.returncode:
+        raise RuntimeError('Guest Zsh/Starship setup unavailable; provision the managed guest shell before attaching. No panes changed.')
+
+
 def attach(ticket, workspace_id=None, timeout=15.0):
     if os.environ.get('HERDR_ENV') != '1':
         raise RuntimeError('Agent Sandbox: Attach must run inside Herdr.')
@@ -332,6 +346,8 @@ def attach(ticket, workspace_id=None, timeout=15.0):
     if not TICKET.fullmatch(ticket):
         raise RuntimeError('Invalid sandbox ticket; use a ticket or full REVIEW identity.')
     instance, record, workspace_type = load_sandbox_record(ticket)
+    target_project = incus_project()
+    require_guest_shell(target_project, instance)
 
     workspaces = herdr('workspace', 'list')['workspaces']
     candidates = [item for item in workspaces
@@ -356,7 +372,6 @@ def attach(ticket, workspace_id=None, timeout=15.0):
     # Preflight every target before changing any shell, then recheck each just
     # before submission in case it became busy after discovery.
     states = [process_state(pane, instance) for _, pane in selected]
-    target_project = incus_project()
     if any(state != 'attached' for state in states):
         pane_support('install-pane-shell').ensure_helper(target_project, instance)
     print(f'Build tab number {build["number"]}: {build["label"]} ({tab_id}), workspace {workspace_id}')

@@ -121,6 +121,76 @@ printf 'AFTER_MIGRATIONS\\n'
         installer = (ROOT / 'herdr-spreader/.config/herdr-spreader/install-pane-shell.py').read_text()
         self.assertIn("ensure_helper(args.project, args.instance, 'db-bootstrap')", installer)
 
+    def test_managed_installer_repairs_old_guest_and_preserves_independent_files(self):
+        import runpy
+        import shlex
+        installer = runpy.run_path(str(ROOT / 'incus/.local/lib/labctl/install-guest-helper.py'))
+        real_run = subprocess.run
+        guest = self.root / 'guest'
+        target = guest / 'bin/labctl-db-bootstrap'
+        receipt = guest / 'share/labctl/db-bootstrap.sha256'
+
+        def guest_exec(args, **kwargs):
+            command = shlex.split(args[-1])
+            self.assertEqual(command[:7], ['incus', '--project', 'fixture', 'exec', 'fixture', '--', 'python3'])
+            code = command[-1].replace(
+                "assert os.geteuid()==0 and Path('/run/systemd/container').read_text().strip()=='lxc'",
+                'pass # Guest identity boundary simulated by this fixture')
+            code = code.replace('/usr/local/', str(guest) + '/')
+            return real_run(['python3', '-c', code], **kwargs)
+
+        with patch('subprocess.run', side_effect=guest_exec):
+            install = installer['ensure_helper']
+            install('fixture', 'fixture', 'db-bootstrap')
+            self.assertEqual(target.read_bytes(), SOURCE.read_bytes())
+            self.assertEqual(target.stat().st_mode & 0o777, 0o755)
+            before = target.stat().st_mtime_ns
+            install('fixture', 'fixture', 'db-bootstrap')
+            self.assertEqual(target.stat().st_mtime_ns, before)
+            # A managed older version is safely upgraded using its receipt.
+            import hashlib
+            target.write_bytes(b'old managed helper')
+            receipt.write_text(hashlib.sha256(target.read_bytes()).hexdigest() + '\n')
+            install('fixture', 'fixture', 'db-bootstrap')
+            self.assertEqual(target.read_bytes(), SOURCE.read_bytes())
+            target.write_bytes(b'independent guest edit')
+            with self.assertRaises(RuntimeError):
+                install('fixture', 'fixture', 'db-bootstrap')
+            self.assertEqual(target.read_bytes(), b'independent guest edit')
+
+    def test_dry_run_does_not_invoke_installer(self):
+        script = '''set -euo pipefail
+source "$1/incus/.local/lib/labctl/network.sh"
+LABCTL_DRY_RUN=true
+python3(){ echo unexpected-installer >&2; return 99; }
+labctl_incus_ensure_db_bootstrap fixture
+'''
+        result = subprocess.run(['bash', '-c', script, '_', str(ROOT)], capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('unexpected-installer', result.stderr)
+
+    def test_existing_sandbox_provisions_db_helper_before_start_and_db_stage(self):
+        for action in ('labctl_stack_up fixture', 'labctl_stack_stage fixture db'):
+            for install_status in (0, 23):
+                with self.subTest(action=action, install_status=install_status):
+                    script = '''set -euo pipefail
+source "$1/incus/.local/lib/labctl/network.sh"
+LABCTL_MONO_STACK_UP_COMMAND=custom-start
+LABCTL_MONO_STAGE_DB_COMMAND=custom-db
+LABCTL_STACK_UP_COMMAND=legacy-start
+labctl_stack_is_mono(){ return 0; }
+labctl_workspace_ticket_root(){ printf /fixture; }
+labctl_workspace_mono_dir(){ printf .; }
+status=$2
+labctl_incus_ensure_db_bootstrap(){ echo install; return "$status"; }
+labctl_stack_run(){ echo execute; }
+''' + action + '\n'
+                    result = subprocess.run(['bash', '-c', script, '_', str(ROOT), str(install_status)],
+                                            capture_output=True, text=True, timeout=5)
+                    self.assertEqual(result.returncode, install_status, result.stderr)
+                    events = [line for line in result.stdout.splitlines() if line in ('install', 'execute')]
+                    self.assertEqual(events, ['install', 'execute'] if install_status == 0 else ['install'])
+
     def test_spreader_failure_never_publishes_ready_marker(self):
         source = (ROOT / 'herdr-spreader/.config/herdr-spreader/monorepo-worktree-sandbox.sh').read_text()
         functions = source[source.index('stage_marker_path()'):source.index('run_dependent_stage()')]

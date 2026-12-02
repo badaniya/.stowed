@@ -33,7 +33,7 @@ def render_starship(source: str) -> str:
             if global_format:
                 raise ValueError('Duplicate Starship prompt format')
             global_format = True
-            line = 'format = "$directory$fill$all$container${custom.datetime}$line_break$character"\n'
+            line = 'format = "$directory$fill$all$container${time}$cmd_duration$line_break$character"\n'
         container_match = re.match(r'^(format|symbol|style)\s*=', line)
         if section == '[container]' and container_match:
             key = container_match.group(1)

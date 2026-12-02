@@ -174,8 +174,12 @@ Startup still uses one guest hook invocation and honors the
 
 ### Database bootstrap integrity
 
-Herdr installs the managed `labctl-db-bootstrap` helper before bootstrap. The
-monorepo `db` stage always runs its configured hook through that helper, without
+Herdr installs the managed `labctl-db-bootstrap` helper before bootstrap.
+`labctl start` and the monorepo `db` stage also ensure the helper is installed,
+so existing sandboxes receive it without recreation. Both entry points use the
+same receipt-managed installer as Herdr, preserving independently edited guest
+files and refusing to run the stack if installation fails. Dry runs do not install.
+The monorepo `db` stage always runs its configured hook through that helper, without
 editing the application checkout or Dockerfiles. The guard forces Bash recipes
 and propagates `errexit`/`pipefail` through Make and the legacy database runner.
 Docker migration failures and direct `psql` view/index errors therefore stop the
@@ -381,7 +385,14 @@ Attach helper to reconnect its Build panes. If stopping fails, that target is no
 started or attached; if starting fails, it is not attached. Attach failures are
 reported without preventing other selected targets from being attempted. Existing
 busy-pane and coding-agent safeguards remain in force. Plain Restart and the
-standalone **Agent Sandbox: Attach** action are unchanged.
+standalone **Agent Sandbox: Attach** action keep the same lifecycle semantics.
+
+Attach now checks for guest Zsh, Starship on the guest PATH, and the managed
+Zsh/profile/prompt payload before any pane layout or input changes. Older guests
+must have this public shell setup provisioned first; an Incus connection no longer
+counts as success when the required setup is missing. This check is read-only:
+it does not install packages, restart applications, or interrupt busy panes.
+The low-level pane helper retains its Bash fallback for explicit debugging.
 
 Pause and Resume follow Restart and Attach, before snapshot operations. These
 lifecycle controls support single, multiple, or all registered targets, with the

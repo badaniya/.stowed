@@ -39,6 +39,18 @@ labctl_stack_is_mono() {
 	labctl_workspace_mono_dir "$root" >/dev/null
 }
 
+# Existing guests predate newly required helpers. Provision at the execution
+# boundary too, not only when Herdr creates a workspace.
+labctl_incus_ensure_db_bootstrap() {
+	local instance=$1 installer
+	installer="$(dirname "${BASH_SOURCE[0]}")/install-guest-helper.py"
+	if [[ ${LABCTL_DRY_RUN:-false} == true ]]; then
+		printf '+ ensure managed DB bootstrap helper: %s\n' "$instance"
+		return 0
+	fi
+	python3 "$installer" --project "$LABCTL_INCUS_PROJECT" --instance "$instance" --helper db-bootstrap
+}
+
 labctl_stack_up() {
 	local command=${LABCTL_MONO_STACK_UP_COMMAND:-} stage stage_command
 	# Monorepo stage commands are required only for monorepo workspaces.
@@ -51,6 +63,9 @@ labctl_stack_up() {
 			printf -v stage_command '(\n%s\n)' "$stage_command"
 			command+=$stage_command
 		done
+	fi
+	if labctl_stack_is_mono "$1"; then
+		labctl_incus_ensure_db_bootstrap "$1" || return $?
 	fi
 	labctl_stack_run "$1" "$LABCTL_STACK_UP_COMMAND" "$command"
 }
@@ -105,6 +120,9 @@ labctl_stack_stage() {
 			labctl_die "invalid sandbox stage: $stage"
 			return 1
 		}
+		if [[ $stage == db ]]; then
+			labctl_incus_ensure_db_bootstrap "$ticket" || return $?
+		fi
 		[[ $mono_dir == . ]] || command="cd $mono_dir && $command"
 		printf 'stage: %s ticket=%s (monorepo)\n' "$stage" "$ticket"
 		labctl_stack_run "$ticket" "$command"
