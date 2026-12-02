@@ -585,6 +585,8 @@ labctl_incus_sync_loggo_template() {
 }
 
 labctl_incus_sync_monorepo_environment() (
+	# Never trace private environment payloads or deployment identifiers.
+	set +x
 	set -euo pipefail
 	local instance=$1 ticket=$2 helper rendered
 	local -a log_dirs=()

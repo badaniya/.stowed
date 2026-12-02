@@ -38,14 +38,24 @@ for stage in "${stages[@]}"; do
   fi
 done
 
-# Configured commands are returned verbatim, without a default-command suffix.
+# Commands remain literal; DB is quoted through the mandatory readiness guard.
 for stage in shared "${stages[@]}"; do
   name=${stage^^}
   name="LABCTL_MONO_STAGE_${name//-/_}_COMMAND"
   printf -v "$name" '%s' "printf '%s\\n' 'custom $stage'"
   command=$(labctl_mono_stage_command "$stage") || fail "configured $stage stage failed"
-  [[ $command == "${!name}" ]] || fail "$stage override must be returned unchanged"
-  [[ $(bash -c "$command") == "custom $stage" ]] || fail "$stage override did not run"
+  if [[ $stage == db ]]; then
+    python3 - "$command" "${!name}" <<'PY' || fail 'DB guard must preserve the literal hook'
+import shlex, subprocess, sys
+args = shlex.split(sys.argv[1])
+assert args[:6] == ['/usr/bin/python3', '/usr/local/bin/labctl-db-bootstrap', 'run', '--', '/bin/bash', '-c']
+assert len(args) == 7 and args[6] == sys.argv[2]
+assert subprocess.check_output(args[4:], text=True).strip() == 'custom db'
+PY
+  else
+    [[ $command == "${!name}" ]] || fail "$stage override must be returned unchanged"
+    [[ $(bash -c "$command") == "custom $stage" ]] || fail "$stage override did not run"
+  fi
   unset "$name"
 done
 

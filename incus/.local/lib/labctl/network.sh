@@ -86,6 +86,11 @@ labctl_mono_stage_command() {
 			labctl_die "set $name in the labctl configuration"
 			return 1
 		}
+		if [[ $1 == db ]]; then
+			# The upstream runner can mask failed Docker/psql operations. Guard
+			# its shell and prove schema readiness before this stage can succeed.
+			printf -v command '/usr/bin/python3 /usr/local/bin/labctl-db-bootstrap run -- /bin/bash -c %q' "$command"
+		fi
 		printf '%s\n' "$command"
 		;;
 	*) return 1 ;;

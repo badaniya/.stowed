@@ -152,6 +152,13 @@ labctl_monorepo_env_render() {
 		values[$name]=${pair#*=}
 		order+=("$name")
 	done
+	# Deployment-specific schema identifiers remain in a private host file and
+	# travel only through the existing in-memory environment broker.
+	if [[ -n ${LABCTL_MONO_DB_GUARD_CONFIG:-} ]]; then
+		values[LABCTL_DB_READINESS_JSON]=$(python3 "$(dirname "${BASH_SOURCE[0]}")/../../share/labctl/db-bootstrap.py" spec \
+			--file "$LABCTL_MONO_DB_GUARD_CONFIG") || return 1
+		order+=(LABCTL_DB_READINESS_JSON)
+	fi
 	for name in "${order[@]}"; do
 		[[ ${values[$name]+present} && ! ${emitted[$name]+present} ]] || continue
 		emitted[$name]=1

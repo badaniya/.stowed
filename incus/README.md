@@ -172,6 +172,62 @@ its own working directory, and a failed stage prevents later stages from running
 Startup still uses one guest hook invocation and honors the
 `LABCTL_MONO_STAGE_*_COMMAND` overrides used by `labctl stage`.
 
+### Database bootstrap integrity
+
+Herdr installs the managed `labctl-db-bootstrap` helper before bootstrap. The
+monorepo `db` stage always runs its configured hook through that helper, without
+editing the application checkout or Dockerfiles. The guard forces Bash recipes
+and propagates `errexit`/`pipefail` through Make and the legacy database runner.
+Docker migration failures and direct `psql` view/index errors therefore stop the
+stage instead of being hidden by later successful commands.
+
+For Liquibase images, a private runtime directory holds a byte-identical copy of
+the image's public decryption helper, mounted read-only and readable by the image's
+non-root user. Original image permissions and tags are unchanged; no `chmod 777`
+is used. Migration shells receive fail-fast options and a defined empty
+`JAVA_HOME`, allowing the Liquibase launcher to discover Java safely under
+`nounset`. Credential values are not copied into these runtime helper files.
+
+Exit zero is not sufficient for readiness. Deployment-specific container, DB,
+role, required table/view names and migration prefixes must be supplied through
+private configuration; the public helper has no deployment-specific defaults.
+Missing relations, wrong object kinds, missing migration families or missing
+role privileges fails the DB stage before Spreader can publish `db.ready`.
+
+Set `LABCTL_MONO_DB_GUARD_CONFIG` in the private host labctl config to an absolute
+path to an owner-only (`0600`) JSON file. For example, using **synthetic names**:
+
+```json
+{
+  "container": "sample-db",
+  "database": "sample_db",
+  "role": "app_user",
+  "relations": {"sample_item": "table", "sample_item_view": "view"},
+  "migration_prefixes": ["schema", "labels"]
+}
+```
+
+Only these identifier fields are accepted; credential fields are rejected.
+The existing private environment renderer validates this file and transports
+`LABCTL_DB_READINESS_JSON` through the in-memory guest broker. No private schema
+file is installed in the guest or committed. Broker synchronization disables
+shell tracing, and readiness errors withhold raw provider output.
+
+The following is read-only when run in the broker-backed guest environment:
+
+```sh
+python3 /usr/local/bin/labctl-db-bootstrap check
+```
+
+Without a valid private specification, the guard fails **before** invoking the
+bootstrap command. Do not copy real deployment JSON into this repository.
+
+**Do not run the full bootstrap hook to repair an existing partial DB.** The
+upstream `setup-config-db` runner recreates its database container. Back up the
+existing database and roles first, then perform explicitly scoped migrations,
+view creation with `ON_ERROR_STOP`, and the original permission-grant step.
+A passing schema check is not a substitute for application regression tests.
+
 ### Sandbox service HOST_IP
 
 Sandbox stack hooks use the configured Incus `eth0` IPv4 address—the same address

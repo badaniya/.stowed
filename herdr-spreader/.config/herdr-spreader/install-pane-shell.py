@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def ensure_helper(project, instance, name='pane-shell'):
-    if name not in ('pane-shell', 'kafka-infra'):
+    if name not in ('pane-shell', 'kafka-infra', 'db-bootstrap'):
         raise ValueError('Invalid helper name')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', project) or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', instance):
         raise ValueError('Invalid guest identity')
@@ -49,6 +49,7 @@ def main():
     try:
         ensure_helper(args.project, args.instance)
         ensure_helper(args.project, args.instance, 'kafka-infra')
+        ensure_helper(args.project, args.instance, 'db-bootstrap')
     except (OSError, ValueError, RuntimeError):
         parser.exit(1, 'Guest pane helper unavailable; no attachment submitted.\n')
 

@@ -25,7 +25,10 @@ labctl_incus_is_running() { return 0; }
 labctl_incus_workspace_is_mounted() { return 0; }
 labctl_incus_stack_command() {
   printf 'guest-call\n' >> "$temp_dir/calls"
-  (cd "$2" && bash -euo pipefail -c "$3")
+  # The real DB guard has its own Docker/schema regression suite. This generic
+  # lifecycle fixture substitutes only its executable at the Incus boundary.
+  local command=${3//"/usr/bin/python3 /usr/local/bin/labctl-db-bootstrap"/"$temp_dir/bin/db-guard"}
+  (cd "$2" && bash -euo pipefail -c "$command")
 }
 export TRACE="$temp_dir/trace"
 export FAIL_TARGET=''
@@ -46,6 +49,8 @@ mono_stack_down=$LABCTL_MONO_STACK_DOWN_COMMAND
 
 # A harmless Docker executable verifies the default monorepo health command.
 mkdir -p "$temp_dir/bin"
+printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' '[[ $1 == run && $2 == -- ]]' 'shift 2' 'exec "$@"' > "$temp_dir/bin/db-guard"
+chmod +x "$temp_dir/bin/db-guard"
 printf '%s\n' '#!/usr/bin/env bash' '[[ $* == info ]] || exit 1' \
   'printf "docker-health\n" >> "$TRACE"' > "$temp_dir/bin/docker"
 chmod +x "$temp_dir/bin/docker"
