@@ -147,13 +147,18 @@ def ssh_arguments(route, tty, config_path='<RAM-config>'):
             '-tt' if tty else '-T', 'db-target']
 
 
-def remote_command(route, mode, socket_path=None, smoke=False):
+def remote_command(route, mode, socket_path=None, smoke=False, pod=None):
     source = Path(__file__).with_name('ssh_db_remote.py').read_bytes()
+    if pod is not None:
+        helper = Path(__file__).with_name('ssh_db_pod.sh').read_text()
+        source = ('BASH_SOURCE = ' + repr(helper) + '\n').encode() + Path(__file__).with_name('ssh_db_pod.py').read_bytes()
     encoded = base64.b64encode(source).decode()
     code = 'import base64;exec(compile(base64.b64decode(' + repr(encoded) + '),"<work-db>","exec"))'
     args = ['python3', '-I', '-u', '-c', code, mode]
+    if pod is not None:
+        args += ['--pod', json.dumps(pod, separators=(',', ':'))]
     if socket_path is not None:
-        args.append(socket_path)
+        args += ['--socket', socket_path] if pod is not None else [socket_path]
     if smoke:
         args.append('--smoke')
     if route['sudo']:
@@ -213,7 +218,7 @@ def close_control(process):
     process._route_fds = []
 
 
-def start_control(route):
+def start_control(route, pod=None):
     route_fd = sealed_file('db-route', json.dumps(route).encode())
     config_fd = os.memfd_create('db-ssh-config', os.MFD_ALLOW_SEALING)
     config_path = '/proc/' + str(os.getpid()) + '/fd/' + str(config_fd)
@@ -225,7 +230,7 @@ def start_control(route):
             view = view[os.write(config_fd, view):]
         os.fchmod(config_fd, 0o600)
         fcntl.fcntl(config_fd, fcntl.F_ADD_SEALS, fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
-        process = ControlProcess(ssh_arguments(route, False, config_path) + [remote_command(route, 'receive')],
+        process = ControlProcess(ssh_arguments(route, False, config_path) + [remote_command(route, 'receive', pod=pod)],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    env=client_environment(), start_new_session=True)
     except BaseException:
@@ -247,7 +252,9 @@ def start_control(route):
             category = 'host-key' if any(v in details for v in ['Host key verification failed', 'REMOTE HOST IDENTIFICATION HAS CHANGED']) else 'authentication' if 'Permission denied' in details else 'availability' if unavailable or not ended else 'remote-preflight'
             raise TransportFailure(not forbidden and (unavailable or not ended), category) from error
         path = ready.get('socket', '')
-        if not isinstance(path, str) or not re.fullmatch(r'/(?:run|tmp)/work-db-[A-Za-z0-9_-]+/credential\.sock', path):
+        # Validate a broker-created private FIFO; this regex does not create a temporary path.
+        pattern = r'/dev/shm/work-db-[A-Za-z0-9]{8}/credential\.fifo' if pod is not None else r'/(?:run|tmp)/work-db-[A-Za-z0-9_-]+/credential\.sock'  # noqa: S108 - validates a broker-created random FIFO, not file creation
+        if not isinstance(path, str) or not re.fullmatch(pattern, path):
             raise RuntimeError('Unexpected remote broker identity')
         if route['sudo'] and ready.get('uid') != 0:
             raise RuntimeError('Original root execution context is unavailable')
@@ -258,12 +265,15 @@ def start_control(route):
 
 
 def launch(route, profile, fetch, smoke=False):
+    pod = profile.get('pod')
+    if pod is not None and (profile.get('host') is not None or profile.get('port') is not None):
+        raise ValueError('Pod profiles cannot override the database endpoint')
     routes = normalize_routes(route)
     process = None
     try:
         for index, route in enumerate(routes):
             try:
-                process, path = start_control(route)
+                process, path = start_control(route, pod=pod) if pod is not None else start_control(route)
                 break
             except TransportFailure as error:
                 if not error.retryable or index == len(routes) - 1:
@@ -287,7 +297,7 @@ def launch(route, profile, fetch, smoke=False):
         if read_message(process) != {'loaded': True}:
             raise RuntimeError('Remote memory delivery failed')
         # Secret bytes never enter this PTY channel or command arguments.
-        result = subprocess.run(ssh_arguments(route, not smoke, process._ssh_config) + [remote_command(route, 'consume', path, smoke)],
+        result = subprocess.run(ssh_arguments(route, not smoke, process._ssh_config) + [remote_command(route, 'consume', path, smoke, pod=pod)],
                                 env=client_environment())
         return result.returncode
     finally:

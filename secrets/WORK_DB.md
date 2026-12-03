@@ -104,6 +104,43 @@ runs `psql -X -w`, avoiding startup SQL and password prompts. The default remain
 deferred until explicitly activated; implementing the adapter does not activate
 all profiles or authorize live database tests.
 
+## Direct Kubernetes pod execution (no port-forward)
+
+An SSH profile may optionally contain a private `pod` object with exactly
+`namespace`, `pod`, and `container`, for example:
+
+```json
+"pod": {"namespace": "example", "pod": "postgresql-0", "container": "postgresql"}
+```
+
+Pod profiles require `transport: "ssh"` and null `host`/`port`; the database is
+local to that pod, not the console or an unrelated cloud server. Existing
+profiles without `pod` retain their original behavior. Keep real pod metadata
+in the private profile, never in public examples.
+
+The console needs Python and kubectl authorization. The explicit pod container
+needs Bash, PostgreSQL's client, coreutils, and writable tmpfs `/dev/shm`.
+No pod image changes, service changes or port-forwarding are performed.
+The two exec channels select the explicit pod name/container but do not pin a
+cluster context or Kubernetes pod UID across channels. Use a stable, approved
+console context and avoid pod replacement during delivery; a changed context or
+replacement pod requires revalidation before another connection attempt.
+
+A non-PTY exec channel creates a random owner-only directory and FIFO on tmpfs,
+then validates readiness before vault lookup. Credential values travel as
+bounded literal fields through encrypted stdin. A separate exec channel reads
+the FIFO and runs `psql -X -w` inside the same explicitly selected container.
+No credential is shell-evaluated, put in argv, typed through PTY input, or written
+to a regular file. Inherited libpq endpoint/service/options settings are cleared.
+Smoke mode uses the existing read-only transaction and statement timeout.
+
+Reads have 15-second deadlines; a loaded broker waits at most 60 seconds for
+consumption. Normal consumption, control EOF, handled termination and timeout
+remove FIFO metadata and stop waiting writers. SIGKILL, container replacement,
+or transport loss can prevent immediate trap execution; the pod-local deadline
+limits a surviving broker's lifetime. Root and the consuming UID remain trusted.
+The pod UID is distinct from the console's sudo UID.
+
 ## Deliberately deferred runtime
 
 The default `deferred-cloud` transport returns exit 78 with a clear message. It

@@ -12,8 +12,18 @@ FIELDS = {'transport', 'target', 'host', 'user', 'database', 'port', 'pass_entry
 
 
 def validate_profile(profile):
-    if not isinstance(profile, dict) or set(profile) != FIELDS:
+    if not isinstance(profile, dict) or set(profile) not in (FIELDS, FIELDS | {'pod'}):
         raise ValueError('DB profiles contain metadata and references only')
+    if 'pod' in profile:
+        pod = profile['pod']
+        if not isinstance(pod, dict) or set(pod) != {'namespace', 'pod', 'container'}:
+            raise ValueError('Invalid pod metadata')
+        for key, value in pod.items():
+            pattern = r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?' if key == 'pod' else r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
+            if not isinstance(value, str) or len(value) > (253 if key == 'pod' else 63) or not re.fullmatch(pattern, value):
+                raise ValueError('Invalid pod metadata')
+        if profile['transport'] != 'ssh' or profile['host'] is not None or profile['port'] is not None:
+            raise ValueError('Pod execution requires SSH and local pod database defaults')
     for key in FIELDS - {'port'}:
         value = profile[key]
         if key == 'host' and value is None:
