@@ -8,14 +8,9 @@
 // lookup after grep/glob, index-coverage notes after read, session-start
 // tier routing (carried on the first tool result of each session), and
 // on OpenCode 1.18.x reinjection after compaction.
-//
-// Two runtimes load this module:
-// - OpenCode 1.18.x dispatches the hooks returned by server(ctx).
-// - OpenCode 2 ignores server and calls setup(ctx), which registers the
-//   tool hook on the context's tool domain. The registration fails open,
-//   and the server() tool hook yields once it has registered. OpenCode 2
-//   gets no note after compaction: no compaction channel has been run on
-//   a real 2.x host yet.
+// OpenCode 2 registers its tool hook through setup(ctx); server hooks yield
+// after that registration to avoid duplicate augmentation. Its compaction
+// channel has not been validated on a live 2.x host.
 import { spawn } from 'node:child_process';
 
 const BIN = '/home/badaniya/.local/bin/codebase-memory-mcp';
@@ -23,40 +18,39 @@ const AUGMENT_TIMEOUT_MS = 10000;
 
 function augment(payload) {
   return new Promise((resolve) => {
-    const child = spawn(BIN, ['hook-augment'], {
-      stdio: ['pipe', 'pipe', 'ignore'],
-      env: {
-        ...process.env,
-        CBM_LOG_LEVEL: 'error',
-        // The binary's own hook deadline defaults to 2000ms, but process
-        // init + graph open can take 2-5s, so the hook would self-kill
-        // before emitting. Keep it just under AUGMENT_TIMEOUT_MS.
-        CBM_HOOK_DEADLINE_MS: '9000',
-      },
-    });
-    // Stream errors fire on the stream, not the child.
-    child.stdin.on('error', () => {});
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      child.stdout.destroy();
-      resolve('');
-    }, AUGMENT_TIMEOUT_MS);
+    let child;
+    try {
+      child = spawn(BIN, ['hook-augment'], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        env: { ...process.env, CBM_LOG_LEVEL: 'error', CBM_HOOK_DEADLINE_MS: '9000' },
+      });
+    } catch { resolve(''); return; }
+    let settled = false;
+    const finish = (context = '', terminate = false) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (terminate) {
+        child.kill('SIGKILL');
+        child.stdout.destroy();
+      }
+      resolve(context);
+    };
+    const timer = setTimeout(() => finish('', true), AUGMENT_TIMEOUT_MS);
     let out = '';
     child.stdout.on('data', (d) => (out += d.toString()));
-    child.on('error', () => {
-      clearTimeout(timer);
-      resolve('');
-    });
+    child.stdout.on('error', () => finish('', true));
+    child.stdin.on('error', () => finish('', true));
+    child.on('error', () => finish('', true));
     child.on('close', () => {
-      clearTimeout(timer);
       try {
         const ctx = JSON.parse(out)?.hookSpecificOutput?.additionalContext;
-        resolve(typeof ctx === 'string' ? ctx : '');
-      } catch { resolve(''); }
+        finish(typeof ctx === 'string' ? ctx : '');
+      } catch { finish(); }
     });
     try {
       child.stdin.end(JSON.stringify(payload));
-    } catch { resolve(''); }
+    } catch { finish('', true); }
   });
 }
 
@@ -86,8 +80,7 @@ let toolHooksRegistered = false;
 
 export default {
   id: 'codebase-memory-augment',
-  // OpenCode 1.18.x server runtime: reads default.server and dispatches
-  // the hooks it returns.
+  // OpenCode 1.18.x server runtime.
   server: async (ctx) => {
     const dir = ctx?.directory;
     const seen = new Set();
@@ -139,9 +132,7 @@ export default {
       },
     };
   },
-  // OpenCode 2 runtime: default.server is ignored and setup(ctx) registers
-  // the tool hook on the context's tool domain. The registration fails
-  // open, so a missing domain cannot break the host.
+  // OpenCode 2 tool-domain registration; preserve the server fallback on failure.
   async setup(ctx) {
     const seen = new Set();
     const dirs = new Map();
@@ -155,7 +146,10 @@ export default {
           dirs.set(sessionID, dir);
           return dir;
         }
-      } catch {}
+      } catch {
+        // Missing session metadata must not prevent the original tool result.
+        return undefined;
+      }
       return undefined;
     };
     const lifecycle = (dir) =>
