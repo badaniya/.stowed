@@ -1140,7 +1140,7 @@ exec /bin/bash -s
 SETPRIV
 chmod +x "${PROBE_BIN}/id" "${PROBE_BIN}/setpriv"
 set +e
-PATH="${PROBE_BIN}:${FAKE_BIN}:$PATH" bash "$REMOTE_SCRIPT" "${TEST_ROOT}/workspace/jira-#" git-module-token git.example.test probe-user
+PATH="${PROBE_BIN}:${FAKE_BIN}:$PATH" bash "$REMOTE_SCRIPT" "${TEST_ROOT}/workspace/jira-#" git-module-token git.example.test probe-user 10.42.0.10
 remote_status=$?
 set -e
 assert_equals '17' "$remote_status"

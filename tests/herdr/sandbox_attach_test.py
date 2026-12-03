@@ -284,7 +284,7 @@ class SandboxAttachTests(unittest.TestCase):
         self.assertEqual(len(writes), 20)
         expected = [[MONITOR], ['lazydocker'], ['make setup-config-db'],
                     ['make build-tagging', 'make start-tagging'],
-                    ['make start-infra', 'make build-services', 'make start-services']]
+                    ['make start-infra', 'make build-services', 'make start-services', 'make print-sessions']]
         for index, seeds in enumerate(expected):
             pane = f'wRepair:p{index + 2}'
             self.assertEqual(writes[index * 4:index * 4 + 3], [

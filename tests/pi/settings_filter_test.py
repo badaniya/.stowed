@@ -25,7 +25,7 @@ class PiSettingsFilterTests(unittest.TestCase):
         shutil.copy(REPO / 'scripts/bootstrap-local-state.py', self.repo / 'scripts/bootstrap-local-state.py')
         shutil.copy(REPO / 'scripts/claude-settings.sh', self.repo / 'scripts/claude-settings.sh')
         claude_dir = self.repo / 'claude/.claude'
-        claude_dir.mkdir(parents=True)
+        claude_dir.mkdir(parents=True, mode=0o700)
         (claude_dir / 'settings.base.json').write_text('{"theme":"dark"}')
         (self.home / '.claude').symlink_to(claude_dir)
         # Exercise the real Git-filter bootstrap; unrelated installers are isolated.
