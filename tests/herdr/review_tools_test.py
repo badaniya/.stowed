@@ -108,6 +108,33 @@ class ReviewToolsTest(unittest.TestCase):
         self.tool('gh-dash', 'gh-dash version 4.25.0')
         self.assertIn('gh-dash', self.bad())
 
+    def test_dash_registration_without_native_auth_uses_local_metadata(self):
+        self.tool('gh', 'authentication required', code=1)
+        directory = self.home / '.local/share/gh/extensions/gh-dash'
+        directory.mkdir(parents=True)
+        manifest = directory / 'manifest.yml'
+        manifest.write_text('owner: dlvhdr\nname: gh-dash\nhost: github.com\ntag: v' + self.dash_pin + '\nispinned: true\n')
+        self.tool('gh-work', 'must not decrypt credentials', code=1)
+        self.assertNotIn('gh-dash', self.bad())
+        for change in [('host: github.com', 'host: wrong.example'),
+                       ('tag: v' + self.dash_pin, 'tag: v0.0.1'),
+                       ('ispinned: true', 'ispinned: false')]:
+            original = manifest.read_text()
+            manifest.write_text(original.replace(*change))
+            self.assertIn('gh-dash', self.bad())
+            manifest.write_text(original)
+        manifest.write_text(manifest.read_text() + 'owner: other\n')
+        self.assertIn('gh-dash', self.bad())
+
+    def test_dash_local_metadata_does_not_replace_binary_version_check(self):
+        self.tool('gh', 'authentication required', code=1)
+        directory = self.home / '.local/share/gh/extensions/gh-dash'
+        directory.mkdir(parents=True)
+        (directory / 'manifest.yml').write_text(
+            'owner: dlvhdr\nname: gh-dash\nhost: github.com\ntag: v' + self.dash_pin + '\nispinned: true\n')
+        self.tool('gh-dash', 'gh-dash version 0.0.1')
+        self.assertIn('gh-dash', self.bad())
+
     def test_missing_managed_pi_and_version_disagreement(self):
         (self.home / '.pi/agent/install/current-version').unlink()
         self.assertIn('pi', self.bad())

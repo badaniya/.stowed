@@ -116,6 +116,28 @@ class Tooling:
             available = False
         return str(binary) if available else self.executable('gh-dash')
 
+    def dash_local_registration(self, pin):
+        # gh extension list may require native login even for a local inventory.
+        # Accept only the flat scalar metadata written by gh for this pinned
+        # public extension; never decrypt credentials during a readiness check.
+        data = Path(self.env.get('XDG_DATA_HOME') or self.home / '.local/share')
+        manifest = data / 'gh/extensions/gh-dash/manifest.yml'
+        owner, name = self.manifest['gh-dash']['repository'].split('/')
+        expected = {'owner': owner, 'name': name, 'host': 'github.com', 'tag': 'v' + pin, 'ispinned': 'true'}
+        try:
+            if manifest.is_symlink() or not manifest.is_file():
+                return False
+            found = {}
+            for line in manifest.read_text().splitlines():
+                key, separator, value = line.partition(':')
+                if separator and key in expected:
+                    if key in found:
+                        return False
+                    found[key] = value.strip()
+            return found == expected
+        except (OSError, UnicodeError, ValueError):
+            return False
+
     def check(self, selected=None):
         rows = []
         wanted = set(selected) if selected is not None else (
@@ -160,6 +182,7 @@ class Tooling:
             pin = self.manifest['gh-dash']['version']
             registered = registered and any(self.manifest['gh-dash']['repository'] in line
                                             and version(line) == pin for line in output.splitlines())
+            registered = registered or self.dash_local_registration(pin)
             binary = self.dash_binary()
             ok, output = self.probe([binary, '--version']) if binary else (False, '')
             add('gh-dash', registered and ok and version(output) == pin,
