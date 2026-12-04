@@ -1,7 +1,9 @@
 """Ordinary mono/multirepo deletion shares explicit, scoped build cancellation."""
 import fcntl
+import grp
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -73,6 +75,27 @@ wait
         self.assertFalse(self.normal.exists())
         self.assertEqual(self.git('-C', str(self.workspace / 'master/mono-repo'), 'branch', '--list', 'tester/ABC-123'), '')
         self.assert_preserved('MULTI-12')
+
+    def test_normal_force_cancels_user_launched_setuid_sg_child(self):
+        # sg retains effective root while waiting, even for the user's own group.
+        # Using /proc directory ownership must not reject this owned descendant.
+        sg = shutil.which('sg', path=os.environ['PATH'])
+        if sg is None or os.getuid() == 0 or not (os.stat(sg).st_mode & 0o4000):
+            self.skipTest('requires a setuid sg binary and an unprivileged caller')
+        group = shlex.quote(grp.getgrgid(os.getgid()).gr_name)
+        self.worker.write_text(self.worker.read_text().replace(
+            'sleep 120 &', f"{shlex.quote(sg)} {group} -c 'exec sleep 120' &"))
+        worker = self.start_worker('ABC-123')
+        child = int((self.root / 'state/ABC-123.child').read_text())
+        proc = fixtures.Path(f'/proc/{child}')
+        deadline = time.monotonic() + 5
+        while proc.stat().st_uid != 0 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(proc.stat().st_uid, 0, 'fixture must reproduce root-owned /proc metadata')
+        result = self.remove('ABC-123', '--force', '--keep-worktrees', shared=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        worker.wait(timeout=5)
+        self.assertTrue((self.normal / 'local-edits').exists())
 
     def test_normal_default_and_unknown_lock_holder_remain_blocked(self):
         worker = self.start_worker('ABC-123', verified=False)

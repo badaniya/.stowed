@@ -12,9 +12,14 @@ def process(pid):
     root = Path('/proc') / str(pid)
     try:
         fields = (root / 'stat').read_text().rsplit(') ', 1)[1].split()
-        return {'pid': int(pid), 'uid': root.stat().st_uid, 'state': fields[0],
+        # /proc ownership follows effective credentials/dumpability. Setuid sg
+        # children can be root-owned there while still launched by this user.
+        # Linux signal permission uses the target's real (or saved) UID.
+        uid = next(line.split()[1] for line in (root / 'status').read_text().splitlines()
+                   if line.startswith('Uid:'))
+        return {'pid': int(pid), 'uid': int(uid), 'state': fields[0],
                 'pgid': int(fields[2]), 'sid': int(fields[3]), 'start': fields[19]}
-    except (OSError, ValueError, IndexError):
+    except (OSError, ValueError, IndexError, StopIteration):
         return None
 
 
