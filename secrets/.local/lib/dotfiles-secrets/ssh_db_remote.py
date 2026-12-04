@@ -10,6 +10,7 @@ import struct
 import sys
 import tempfile
 import time
+from contextlib import suppress
 from pathlib import Path
 
 LIMIT = 65536
@@ -60,7 +61,9 @@ def receive():
     finally:
         environment.clear()
         listener.close()
-        path.unlink(missing_ok=True)
+        # Older cloud consoles run Python 3.6; missing_ok requires Python 3.8.
+        with suppress(FileNotFoundError):
+            path.unlink()
         directory.rmdir()
 
 
