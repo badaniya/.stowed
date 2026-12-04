@@ -656,34 +656,44 @@ graphify install --platform agents
 curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash
 ```
 
-### 4) Herdr - Terminal Multiplexer for AI Agents
+### 4) Open-Code-Review - Code Review
+
+```bash
+# Install and Upgrade CLI
+npm install -g @alibaba-group/open-code-review
+
+# Install and Upgrade Skill
+npx skills add alibaba/open-code-review --skill open-code-review -g
+```
+
+### 5) Herdr - Terminal Multiplexer for AI Agents
 
 ```bash
 # Install and Upgrade
 npx skills add herdrdev/herdr --skill herdr -g
 ```
 
-### 5) OKF (Open Knowledge Format) - LLM Wiki Based Knowledge Graph
+### 6) OKF (Open Knowledge Format) - LLM Wiki Based Knowledge Graph
 
 ```bash
 # Install and Upgrade
 npx skills add scaccogatto/okf-skills -g
 ```
 
-### 6) Archify - Architecture Diagram Generator
+### 7) Archify - Architecture Diagram Generator
 
 ```bash
 # Install and Upgrade
 npx skills add tt-a1i/archify -g
 ```
 
-### 7) Diagram-Design - All-Around Diagram Generator (Architecture, Sequence, ERD ...)
+### 8) Diagram-Design - All-Around Diagram Generator (Architecture, Sequence, ERD ...)
 
 ```bash
 npx skills add cathrynlavery/diagram-design -g
 ```
 
-### 8) Langfuse - Agent Observabilty
+### 9) Langfuse - Agent Observabilty
 
 ```bash
 npx skills add langfuse/skills --skill "langfuse" -g
