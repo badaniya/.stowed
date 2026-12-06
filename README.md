@@ -286,6 +286,9 @@ Free ~1.5 GB on `C:` and rerun. This update is **not required** for the GPU fix.
   inherited from the main config on WSL2 too. Because the terminal now draws the
   smear, the duplicate Neovim plugin is disabled
   (`nvim/.config/nvim/lua/custom/plugins/smear-cursor.lua`).
+- Custom shaders are compiled only when a terminal starts. A config reload
+  (`SIGUSR2`) or `ghostty +validate-config` is not enough; open a new window or
+  restart Ghostty after changing `custom-shader`.
 - Keep `background-blur = false` on WSLg; window blur stays expensive over RDP.
 - `GALLIUM_DRIVER` affects Mesa only. CUDA and `nvidia-smi` are unaffected.
 
