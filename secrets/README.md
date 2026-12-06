@@ -49,6 +49,8 @@ The adapter requires the original `docker-credential-pass` executable on PATH an
 
 Run `pass-recovery-backup` in your terminal and enter the existing GPG passphrase privately. It creates a passphrase-encrypted bundle under `~/.private-pass-recovery/HOSTNAME`, checks that it decrypts, and restores the key in a disposable keyring to verify decryption. Private key exports are handled in memory rather than written as plaintext export files. The bundle uses the same GPG passphrase and contains the private/public key and revocation certificate when available.
 
+Restore verification imports with `--no-batch` and loopback pinentry, still supplying the passphrase only through an inherited pipe. This avoids the unattended `openpgp-native` import/unlock failure reproduced with GnuPG 2.4.8 on Ubuntu 26.04; it does not enable a GUI prompt. Verification restarts only the disposable restore agent before decrypting, so a warm import cache cannot mask an unusable restored key.
+
 Keep the encrypted bundle off the VM, separate from the public dotfiles repo and vault Git repository. Confirm the off-host copy and remember its passphrase before deleting any existing credentials.
 
 Do not print tokens, paste them into agent chat, put them in arguments, or write temporary plaintext token files. Existing credentials must be imported in a separately verified migration; do not remove native gh tokens or profile exports until the replacement works.
@@ -75,4 +77,4 @@ The host checks prevent common accidental cross-host use; they are not a general
 python3 -m unittest discover -s tests/secrets -p '*_test.py'
 ```
 
-Tests use synthetic credentials, mocked key setup, and disposable GPG keys for a real recovery round trip. No production keys or tokens are used.
+Tests use synthetic credentials, mocked key setup, and disposable GPG keys for a real recovery round trip. The recovery fixture preserves the real `HOME` and uses a non-default `GNUPGHOME`, checking that its agent socket differs from the live socket. Merely setting `HOME` to a temporary directory can make `$HOME/.gnupg` share the live runtime agent socket. No production keys or tokens are used by the isolated test.

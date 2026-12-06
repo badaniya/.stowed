@@ -50,7 +50,13 @@ class RecoveryTests(unittest.TestCase):
             home = Path(folder)
             keydir = home / '.gnupg'
             keydir.mkdir(mode=0o700)
-            env = {**os.environ, 'HOME': str(home), 'GNUPGHOME': str(keydir)}
+            # Keep HOME unchanged: making keydir the default $HOME/.gnupg
+            # selects the live /run/user/<uid>/gnupg/S.gpg-agent socket.
+            # A non-default GNUPGHOME selects a separate hashed socket.
+            env = {**os.environ, 'GNUPGHOME': str(keydir)}
+            fixture_socket = subprocess.run(['gpgconf', '--list-dirs', 'agent-socket'], env=env, capture_output=True, check=True).stdout
+            live_socket = subprocess.run(['gpgconf', '--list-dirs', 'agent-socket'], capture_output=True, check=True).stdout
+            self.assertNotEqual(fixture_socket, live_socket, 'fixture would share the live GPG agent')
             password = secrets.token_urlsafe(24)
             base = ['gpg', '--batch', '--pinentry-mode', 'loopback', '--passphrase-fd', '0', '--status-fd', '1']
             try:
@@ -63,7 +69,7 @@ class RecoveryTests(unittest.TestCase):
                 namespace.mkdir(parents=True)
                 (namespace / '.gpg-id').write_text(fingerprint + '\n')
                 captured = io.StringIO()
-                with patch.dict(os.environ, {'HOME': str(home)}), patch('sys.stdin.isatty', return_value=True), patch('getpass.getpass', return_value=password), contextlib.redirect_stdout(captured):
+                with patch.dict(os.environ, {'GNUPGHOME': str(keydir)}), patch.object(module.Path, 'home', return_value=home), patch('sys.stdin.isatty', return_value=True), patch('getpass.getpass', return_value=password), contextlib.redirect_stdout(captured):
                     self.assertEqual(module.main(), 0, captured.getvalue())
                 files = list((home / '.private-pass-recovery').rglob('*.tar.gpg'))
                 self.assertEqual(len(files), 1)
