@@ -26,7 +26,6 @@
     "github-copilot/gpt-6-sol",
     "github-copilot/gpt-6.1-sol",
     "github-copilot/gpt-5.6-sol",
-    "github-copilot/gpt-5.6-terra",
     "github-copilot/gpt-5.6-luna",
     "github-copilot/claude-haiku-4.5",
     "github-copilot/claude-sonnet-5.5",
@@ -35,7 +34,12 @@
     "cline/nvidia/nemotron-3-ultra-550b-a55b:free",
     "cline/openrouter/free",
     "github-copilot/gemini-4-argon",
-    "github-copilot/claude-haiku-5.5"
+    "github-copilot/claude-haiku-5.5",
+    "opencode-free/deepseek-v4.1-flash-free",
+    "opencode-free/jev-1.13-free",
+    "github-copilot/gemini-4-carbon",
+    "github-copilot/gemini-4-hydrogen",
+    "github-copilot/gemini-4-neon"
   ],
   "extensions": [
     "-builtin:mcp"
