@@ -20,6 +20,14 @@ fi
 # times over, and every duplicate is another stat on each miss.
 typeset -U path
 
+# WSLg GPU: Mesa on Ubuntu 24.04 does not auto-select the D3D12 Gallium
+# driver, so OpenGL apps (including Ghostty 1.2+) silently fall back to
+# llvmpipe and render on the CPU. Force the hardware driver, but only when
+# WSLg exposes the GPU device (GPU-less WSL would otherwise lose rendering).
+if [[ -d /mnt/c/Windows && -e /dev/dxg ]]; then
+    export GALLIUM_DRIVER=d3d12
+fi
+
 # Path to your oh-my-zsh installation.
 export ZSH="$HOME/.oh-my-zsh"
 

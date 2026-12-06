@@ -56,6 +56,14 @@ fi
 unset -f _wsl_trim_path
 export PATH
 
+# WSLg GPU: Mesa on Ubuntu 24.04 does not auto-select the D3D12 Gallium
+# driver, so OpenGL apps (including Ghostty 1.2+) silently fall back to
+# llvmpipe and render on the CPU. Force the hardware driver, but only when
+# WSLg exposes the GPU device (GPU-less WSL would otherwise lose rendering).
+if [ -d /mnt/c/Windows ] && [ -e /dev/dxg ]; then
+    export GALLIUM_DRIVER=d3d12
+fi
+
 ## Golang Environment Settings ##
 export GOBASEPATH=$HOME/.go
 export GO111MODULE=on

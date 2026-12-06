@@ -7,6 +7,7 @@ This repository is used to store all dot-config files for various shells and edi
 **Stowed Terminal Tools:**
 
 - ghostty
+- wsl (WSL2-only Ghostty/GPU overrides; see [WSL2 Environment Setup](#wsl2-environment-setup))
 - tmux
 - fzf
 - zoxide
@@ -157,6 +158,137 @@ $HOME/.stowed/scripts/claude-settings.sh export   # copy shared keys to settings
 See [portable Herdr deployment and private profiles](PORTABILITY.md) for checks,
 private-data provisioning, and offline runtime migration.
 
+## WSL2 Environment Setup
+
+WSL2 needs a few host-level adjustments that native Linux does not. They are
+captured in the optional `wsl` package and `scripts/wsl2-gpu-setup.sh`.
+
+### Symptom: Ghostty 1.2+ pins every CPU core under WSL2
+
+`glxinfo` reports software rendering even though the GPU is present:
+
+```bash
+glxinfo -B | grep -E 'Device:|Accelerated:'
+# Device: llvmpipe (LLVM ...) (0xffffffff)
+# Accelerated: no
+```
+
+`nvidia-smi` still works (CUDA uses a different path), and
+`/mnt/wslg/stderr.log` may contain `Failed to initialize glamor, falling back to
+sw`. A continuously repainting TUI (agent spinners, progress bars) then keeps
+every vCPU busy.
+
+### Root cause
+
+WSLg exposes the GPU through D3D12, but Mesa on Ubuntu 24.04 does not
+auto-select the `d3d12` Gallium driver. OpenGL silently falls back to
+`llvmpipe` (CPU rendering). Ghostty 1.2+ renders far more per frame than 1.1.x,
+so software rendering went from tolerable to catastrophic.
+
+### Apply
+
+```bash
+stow -d "$HOME/.stowed" wsl
+bash "$HOME/.stowed/scripts/wsl2-gpu-setup.sh"
+```
+
+`stow wsl` installs:
+
+- `~/.config_wsl` - Ghostty WSL overrides (background blur off, font 18; the
+  cursor shader is inherited from the main config)
+- `~/.config/environment.d/90-wsl-gpu.conf` - `GALLIUM_DRIVER=d3d12` for
+  systemd user services
+- `~/.local/share/applications/com.mitchellh.ghostty.desktop` - points Ghostty
+  at the wrapper
+
+`wsl2-gpu-setup.sh` installs:
+
+- `/usr/local/bin/ghostty` - wrapper exporting `GALLIUM_DRIVER=d3d12`, then
+  exec'ing `/usr/bin/ghostty`
+- `GALLIUM_DRIVER=d3d12` in `/etc/environment` (timestamped backup kept)
+- the current systemd user session environment
+
+Then close every Ghostty window and reopen from the Start Menu. A running
+process cannot pick up the new environment.
+
+### Verify
+
+```bash
+glxinfo -B | grep -E 'Device:|Accelerated:'          # bare: still llvmpipe (expected)
+GALLIUM_DRIVER=d3d12 glxinfo -B | grep -E 'Device:|Accelerated:'
+# Device: D3D12 (NVIDIA ...) / Accelerated: yes
+
+p=$(pgrep -n -x ghostty)
+sudo cat /proc/$p/environ | tr '\0' '\n' | grep GALLIUM_DRIVER
+ps -T -p "$p" -o comm --no-headers | grep -c llvmpipe   # must print 0
+
+bash "$HOME/.stowed/scripts/wsl2-gpu-setup.sh" --check
+```
+
+### Why a wrapper (WSLg Start Menu gotcha)
+
+This is the part that is easy to miss:
+
+- WSLg generates the Windows Start Menu `.lnk` from `TryExec`/`Exec`, keeps only
+  the binary path, and drops `env VAR=...` prefixes.
+- WSL-interop launches (the Start Menu path) ignore `/etc/environment` and
+  `WSLENV`, so no profile or `environment.d` setting reaches them.
+- Therefore `Exec=env GALLIUM_DRIVER=d3d12 /usr/bin/ghostty` does **not** fix
+  Start Menu launches. The wrapper at `/usr/local/bin/ghostty` does, because
+  that is the path the shortcut actually runs.
+
+If a launch still shows `llvmpipe`, the shortcut probably predates the change.
+WSLg regenerates it on the next WSL start:
+
+```powershell
+wsl --shutdown
+```
+
+Check the shortcut arguments from PowerShell:
+
+```powershell
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut(
+  "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Ubuntu-24.04\Ghostty (Ubuntu-24.04).lnk")
+$s.Arguments   # should end with /usr/local/bin/ghostty
+```
+
+### Ghostty theme names are exact filenames
+
+`theme` is resolved against `/usr/share/ghostty/themes`, so the spelling must
+match the file:
+
+```ini
+theme = "Catppuccin Mocha"   # yes
+# theme = catppuccin-mocha   # no: raises the config error dialog
+```
+
+Validate without opening a window:
+
+```bash
+ghostty +validate-config
+ghostty +list-themes | grep -i catppuccin
+```
+
+### `wsl --update` fails with exit code 1603
+
+1603 is the MSI's generic failure. The log
+(`%LOCALAPPDATA%\Temp\wsl-install-logs.txt`) shows the real reason:
+
+```
+Volume: 'C:'; required space: 1,557,027 KB; available space: 284,312 KB
+```
+
+Free ~1.5 GB on `C:` and rerun. This update is **not required** for the GPU fix.
+
+### Notes after hardware rendering works
+
+- The cursor shader (`custom-shader = ./shaders/cursor_smear_fade.glsl`) is
+  inherited from the main config on WSL2 too. Because the terminal now draws the
+  smear, the duplicate Neovim plugin is disabled
+  (`nvim/.config/nvim/lua/custom/plugins/smear-cursor.lua`).
+- Keep `background-blur = false` on WSLg; window blur stays expensive over RDP.
+- `GALLIUM_DRIVER` affects Mesa only. CUDA and `nvidia-smi` are unaffected.
+
 ## Password Vault and Login-Time Unlocking
 
 The optional `secrets` package consolidates credentials in **pass/password-store**,
@@ -241,7 +373,11 @@ sudo snap install ghostty --classic
 # ghostty: Ubuntu debian version - unofficial
 sudo /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/mkasberg/ghostty-ubuntu/HEAD/install.sh)"
 
-# NOTE: For WSL2 environment, stick with ghostty 1.1.3 because of CPU utilization for ghostty 1.2+ is high (in WSL2 only)
+# NOTE: On WSL2, install the latest version, then run the GPU setup in
+# "WSL2 Environment Setup" above. Without it Ghostty 1.2+ renders with llvmpipe
+# and can pin every CPU core.
+#
+# Only fall back to 1.1.3 if hardware OpenGL cannot be enabled:
 wget https://github.com/mkasberg/ghostty-ubuntu/releases/download/1.1.3-0-ppa2/ghostty_1.1.3-0.ppa2_amd64_24.04.deb
 sudo dpkg -i ghostty_1.1.3-0.ppa2_amd64_24.04.deb
 

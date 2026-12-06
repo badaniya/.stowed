@@ -1,0 +1,20 @@
+# Ghostty overrides applied only on WSL2 (loaded via
+# `config-file = "?~/.config_wsl"` from the main Ghostty config).
+#
+# Theme: Ghostty resolves `theme` by exact filename under
+# /usr/share/ghostty/themes, so use the file's spelling.
+# Validate with: ghostty +validate-config
+theme = "Catppuccin Mocha"
+
+# Transparency: blur is expensive over WSLg/RDP; keep it off even with GPU
+# rendering. Raise background-opacity in the main config if needed.
+background-blur = false
+
+# Cursor Smear Shader: inherited from the main config
+# (`custom-shader = ./shaders/cursor_smear_fade.glsl`). Ghostty now renders with
+# the D3D12 driver on WSLg (see README: WSL2 Environment Setup), so the shader
+# is enabled here too. Do not blank `custom-shader` here; that disables the
+# effect for WSL only.
+
+# Font Config
+font-size = 18.0
