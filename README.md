@@ -292,6 +292,46 @@ Free ~1.5 GB on `C:` and rerun. This update is **not required** for the GPU fix.
 - Keep `background-blur = false` on WSLg; window blur stays expensive over RDP.
 - `GALLIUM_DRIVER` affects Mesa only. CUDA and `nvidia-smi` are unaffected.
 
+### btop shows only swap instead of the WSL2 disk
+
+WSL2 mounts its Linux filesystem at `/` and also exposes the same device through
+`/mnt/wslg/distro`. btop's displayed mount can differ between versions: the tested
+1.4.0 setup displays `/`, while the tested 1.4.5 setup displays the same disk as
+`distro`. On the latter, `disks_filter = "/"` hides the disk.
+
+Also check `use_fstab`: enabling it restricts disk discovery to `/etc/fstab`.
+WSL2 can have no active entries there, leaving only swap visible.
+
+Quit btop with `q` **before editing** `~/.config/btop/btop.conf`, so its saved
+in-memory settings do not overwrite external edits. For the tested 1.4.5 setup:
+
+```ini
+disks_filter = "/mnt/wslg/distro"
+only_physical = True
+use_fstab = False
+```
+
+Restart btop. The disk should appear as `distro`, with capacity, free space and
+I/O statistics; it is the WSL Linux disk, not a separate filesystem. Leave
+`swap_disk = True` if swap should remain visible too.
+
+Check the installed version and confirm both paths refer to the same device:
+
+```bash
+btop --version
+findmnt -T / -o TARGET,SOURCE,FSTYPE
+findmnt -T /mnt/wslg/distro -o TARGET,SOURCE,FSTYPE
+df -h / /mnt/wslg/distro
+```
+
+If neither filtered path works on another version, temporarily set
+`disks_filter = ""`, restart btop, and inspect the displayed disk names. Select
+the corresponding full mount path, then restart again. In the tested 1.4.0
+setup, `disks_filter = "/"` works with the same `only_physical = True` and
+`use_fstab = False` settings. Disabling `only_physical` did not resolve the
+1.4.5 mount-alias issue and can clutter the panel with WSL, RAM and other mounts.
+No `/etc/fstab`, WSL mount or kernel changes are needed for this workaround.
+
 ## Password Vault and Login-Time Unlocking
 
 The optional `secrets` package consolidates credentials in **pass/password-store**,
