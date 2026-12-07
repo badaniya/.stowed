@@ -254,6 +254,50 @@ update. The corrected environment applies on the next startup or idle-pane
 attachment; already-running services need an explicitly approved service restart
 to change their log identities. Physical log filenames are unchanged.
 
+### Private dependency preflight at action start
+
+The shared action bootstrap validates private prerequisites alongside binaries,
+using `scripts/action-private.json` to declare requirements per scope. Creation
+and review sandbox actions require the active owner-only labctl config, valid
+DB readiness JSON, monorepo environment source/section and encrypted references,
+a managed Kafka infrastructure hook, private pane settings, and configured Loggo
+inputs. Attach, delete and sandbox-menu actions only require the labctl config;
+unrelated scopes do not acquire sandbox dependencies.
+
+Check without launching or repairing anything:
+
+```sh
+python3 ~/.stowed/scripts/action-tools.py --scope sandbox-create --check
+```
+
+Missing inputs report requirement names and fixed remediation, never private
+values or hook strings. For example:
+
+```text
+MISSING private:db-readiness — set LABCTL_MONO_DB_GUARD_CONFIG to an owner-only valid readiness JSON file
+MISSING private:kafka-infra — use labctl-kafka-infra with --development and runtime --host-ip
+```
+
+Private failures block public config repairs, installers and action execution.
+Fix the active private config explicitly; preflight never copies configuration
+from another machine, changes permissions, decrypts credentials or runs hooks.
+`config.env` may be the existing symlink to an owner-only private file. Labctl
+configuration uses literal `KEY=value` entries without shell expansion; inherited
+labctl exports do not override that file. Runtime guards still apply if inputs
+change after preflight.
+
+Wire `LABCTL_MONO_STAGE_APP_INFRA_COMMAND` to one invocation of the managed
+helper, for example (synthetic directory name):
+
+```ini
+LABCTL_MONO_STAGE_APP_INFRA_COMMAND=python3 /usr/local/bin/labctl-kafka-infra --development "$HOME/workspace/sample/scripts/development" --host-ip "$HOST_IP"
+```
+
+Optional `--target` must be one plain Make target. Shell chains and legacy direct
+Make/Compose hooks are rejected rather than guessed. Local encrypted-reference
+availability is not proof of credential usability, and host preflight does not
+prove guest helper installation or service health.
+
 ### Sandbox Kafka listener overrides
 
 Herdr sandbox bootstrap installs `/usr/local/bin/labctl-kafka-infra` alongside

@@ -43,6 +43,7 @@ class ActionToolTests(unittest.TestCase):
         with mock.patch.object(self.engine, 'requirements', return_value={'tuicr'}), \
                 mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/tuicr'), \
                 mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'tuicr 0.30.0')), \
+                mock.patch.object(self.engine.private, 'check', return_value=[]), \
                 mock.patch.object(self.engine, 'install_missing') as install:
             self.engine.ensure('review')
             install.assert_not_called()

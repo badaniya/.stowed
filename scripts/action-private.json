@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "scopes": {
+    "sandbox-create": ["labctl-config", "db-readiness", "monorepo-env", "kafka-infra", "sandbox-work", "loggo"],
+    "review": ["labctl-config", "db-readiness", "monorepo-env", "kafka-infra", "sandbox-work", "loggo"],
+    "sandbox-attach": ["labctl-config"],
+    "sandbox-delete": ["labctl-config"],
+    "sandbox-menu": ["labctl-config"],
+    "exposure-menu": [], "vm": [], "vm-import": [], "cloud": [],
+    "topology": [], "topology-local": [], "jira": [], "pi-workspace": [], "notes": [], "todo": []
+  }
+}

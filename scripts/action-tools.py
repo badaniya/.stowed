@@ -53,6 +53,8 @@ class ActionTooling:
         self.tooling.execute = self.execute
         self.configs = load_module(self.root / 'scripts/action-configs.py').Configs(
             self.root, self.home, self.tooling.env)
+        self.private = load_module(self.root / 'scripts/action-private.py').PrivateRequirements(
+            self.root, self.home, self.tooling.env)
 
     def execute(self, command, env=None, cwd=None):
         allowed = {'HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TERM', 'LANG', 'LC_ALL', 'TMPDIR',
@@ -135,7 +137,14 @@ class ActionTooling:
             for component in self.scope(scope)['state']:
                 rows.append({'tool': component, 'ok': state.check_state(component, self.root, self.home), 'detail': 'local bootstrap state'})
         rows.extend(self.configs.check(tools))
+        rows.extend(self.private.check(scope))
         return rows
+
+    def require_private(self, rows):
+        failures = [row for row in rows if row['tool'].startswith('private:') and not row['ok']]
+        if failures:
+            details = '; '.join(row['tool'] + ': ' + row['detail'] for row in failures)
+            raise RuntimeError('Private prerequisites invalid; no action was launched. ' + details)
 
     @contextlib.contextmanager
     def setup_lock(self):
@@ -285,12 +294,15 @@ class ActionTooling:
 
     def ensure(self, scope):
         rows = self.check(scope)
+        # Reject private drift before setup state, public repair or installers.
+        self.require_private(rows)
         if self.scope(scope)['readonly']:
             if any(not row['ok'] for row in rows):
                 missing = ', '.join(row['tool'] for row in rows if not row['ok'])
                 raise RuntimeError('Read-only prerequisites missing; repair explicitly without probing: ' + missing)
             return
         if all(row['ok'] for row in rows):
+            self.require_private(self.private.check(scope))
             return
         print('Preparing action scope: ' + scope, flush=True)
         with self.setup_lock():
@@ -298,7 +310,9 @@ class ActionTooling:
             # Repair before installers (including legacy Tuicr checks), then again
             # afterward in case a vendor installer generated an independent config.
             self.configs.ensure(self.requirements(scope))
-            rows = [row for row in self.check(scope) if not row['tool'].startswith('config:')]
+            checked = self.check(scope)
+            self.require_private(checked)
+            rows = [row for row in checked if not row['tool'].startswith(('config:', 'private:'))]
             if any(not row['ok'] for row in rows):
                 self.install_missing(scope, rows)
             self.configs.ensure(self.requirements(scope))
@@ -310,6 +324,7 @@ class ActionTooling:
         if not command:
             raise ValueError('Missing action command')
         self.ensure(scope)
+        self.require_private(self.private.check(scope))
         # No shell: preserve literal arguments and the action's process/exit status.
         os.execvpe(command[0], command, self.tooling.env)  # noqa: S606
 
@@ -333,7 +348,8 @@ def main():
         else:
             rows = tooling.check(args.scope)
             for row in rows:
-                print(('OK ' if row['ok'] else 'MISSING ') + row['tool'])
+                detail = ' — ' + row['detail'] if not row['ok'] and row['tool'].startswith('private:') else ''
+                print(('OK ' if row['ok'] else 'MISSING ') + row['tool'] + detail)
             return int(any(not row['ok'] for row in rows))
         return 0
     except KeyboardInterrupt:
