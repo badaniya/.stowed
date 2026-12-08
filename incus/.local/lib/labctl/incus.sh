@@ -517,7 +517,15 @@ labctl_incus_start() {
 }
 
 labctl_incus_stop() {
-	local instance=$1 ticket_root=$2
+	local instance=$1 ticket_root=$2 instance_json
+	# A stopped sandbox needs neither guest commands nor another stop request.
+	# Inspect explicitly: an API failure must not be mistaken for stopped state.
+	if [[ ${LABCTL_DRY_RUN:-false} != true ]]; then
+		instance_json=$(labctl_incus_instance_query "$instance") || return 1
+		if jq -e '.status == "Stopped"' >/dev/null <<<"$instance_json"; then
+			return 0
+		fi
+	fi
 	if ! labctl_stack_down "$instance"; then
 		printf 'warning: sandbox stack-down hook failed; continuing with instance stop: %s\n' "$instance" >&2
 	fi
