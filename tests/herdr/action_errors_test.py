@@ -99,14 +99,28 @@ class LogLevelTests(unittest.TestCase):
         self.assertEqual(self.module.format_log_text('Info:  Input: two words'), 'Info:  Input: two words')
 
     def test_only_level_is_bold_and_mocha_colored(self):
-        for label, rgb in [('Error', '243;139;168'), ('Warn', '250;179;135'), ('Info', '249;226;175')]:
+        for label, rgb in [('Error', '243;139;168'), ('Warn', '249;226;175'), ('Info', '148;226;213')]:
             with self.subTest(label=label):
                 self.assertEqual(self.module.format_log_text(f'{label}: message', color=True),
                                  f'\x1b[1;38;2;{rgb}m{label}:\x1b[0m' + ' ' * (6 - len(label)) + 'message')
 
     def test_plain_output_has_levels_without_ansi(self):
         self.assertEqual(self.module.format_log_text('ordinary message\n\nWarning: caution\n', color=False),
-                         'Info:  ordinary message\n\nWarning: caution\n')
+                         'Info:  ordinary message\n\nWarn:  caution\n')
+
+    def test_warning_aliases_use_canonical_label_in_logs_and_popups(self):
+        for label in ('Warning:', 'warning:', '[WARNING]', 'WARN:', 'warn', 'Warn:'):
+            with self.subTest(label=label):
+                raw = label + ' caution'
+                self.assertEqual(self.module.format_log_text(raw), 'Warn:  caution')
+                self.assertEqual(self.module.popup_rows(raw, 80),
+                                 [('Warn:  caution', [(0, 5, 'Warn')])])
+
+    def test_default_and_shipped_theme_use_teal_info_and_yellow_warn(self):
+        shipped = self.module.load_theme(SCRIPTS / 'action-errors-theme.toml')
+        for theme in (self.module.DEFAULT_COLORS, shipped):
+            self.assertEqual(theme['Info'], (148, 226, 213))
+            self.assertEqual(theme['Warn'], (249, 226, 175))
 
     def test_log_messages_align_after_severity_labels(self):
         for label in ('Error', 'Info', 'Warn'):
@@ -693,8 +707,8 @@ class ReporterTests(unittest.TestCase):
             self.module.show_log(self.log)
         rendered = output.getvalue()
         self.assertIn('\x1b[1;38;2;243;139;168mError:\x1b[0m broken', rendered)
-        self.assertIn('\x1b[1;38;2;250;179;135mWarn:\x1b[0m  caution', rendered)
-        self.assertIn('\x1b[1;38;2;249;226;175mInfo:\x1b[0m  details', rendered)
+        self.assertIn('\x1b[1;38;2;249;226;175mWarn:\x1b[0m  caution', rendered)
+        self.assertIn('\x1b[1;38;2;148;226;213mInfo:\x1b[0m  details', rendered)
         self.assertEqual(self.log.read_text(), 'Error: broken\nWarn: caution\nInfo: details\n')
 
     def test_log_view_respects_no_color(self):

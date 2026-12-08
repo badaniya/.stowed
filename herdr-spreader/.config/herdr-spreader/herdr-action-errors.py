@@ -33,7 +33,7 @@ def display_text(text):
 
 # Catppuccin Mocha defaults; user-configurable semantic roles, shared by viewers.
 DEFAULT_COLORS = {
-    'Error': (243, 139, 168), 'Warn': (250, 179, 135), 'Info': (249, 226, 175),
+    'Error': (243, 139, 168), 'Warn': (249, 226, 175), 'Info': (148, 226, 213),
     'Workspace': (203, 166, 247), 'Timestamp': (249, 226, 175),
     'ExitStatus': (249, 226, 175), 'Path': (137, 180, 250), 'Input': (166, 227, 161),
 }
@@ -87,7 +87,7 @@ def log_line(line):
         level = 'Error' if name in ('error', 'fatal') else 'Warn' if name.startswith('warn') else 'Info'
         # Align messages after the longest standard label ("Error:").
         # Leave separator whitespace outside the styled span.
-        prefix = match[0].rstrip()
+        prefix = match[1] + 'Warn:' if level == 'Warn' else match[0].rstrip()
         padding = ' ' * max(1, len('Error: ') - len(prefix))
         return prefix + padding + line[match.end():], prefix, level
     return 'Info:  ' + line, 'Info:', 'Info'

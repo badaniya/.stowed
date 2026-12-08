@@ -9,8 +9,8 @@
 
 [colors]
 error = "#f38ba8"
-warn = "#fab387"
-info = "#f9e2af"
+warn = "#f9e2af"
+info = "#94e2d5"
 workspace = "#cba6f7"
 timestamp = "#f9e2af"
 exit_status = "#f9e2af"
