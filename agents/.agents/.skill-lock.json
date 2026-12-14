@@ -466,14 +466,14 @@
       "updatedAt": "2026-10-16T19:04:28.982Z"
     },
     "improve-codebase-architecture": {
-      "commit": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
+      "commit": "665a2d04a818b88e57e5f535f958794134857c25",
       "installedAt": "2026-05-10T17:12:48.987Z",
-      "skillFolderHash": "008e786d49ce1d7deac4d74ca3c39e95741d44a9",
+      "skillFolderHash": "613f044467ff738b3478f4bf1cdd876f34db7f74",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/mattpocock/skills.git",
-      "updatedAt": "2026-12-14T16:33:29.502Z"
+      "updatedAt": "2026-12-14T22:21:40.618Z"
     },
     "json-canvas": {
       "commit": "253a2724e909a8d1945e50306c4ae3f48479646f",
@@ -553,16 +553,6 @@
       "sourceUrl": "https://github.com/alibaba/open-code-review.git",
       "updatedAt": "2026-12-14T16:33:37.904Z"
     },
-    "pdf": {
-      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
-      "installedAt": "2026-04-14T16:01:55.666Z",
-      "skillFolderHash": "ff7f37394819e5fa311324f953e3c0053a12309d",
-      "skillPath": "skills/pdf/SKILL.md",
-      "source": "anthropics/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/anthropics/skills.git",
-      "updatedAt": "2026-12-14T16:33:30.702Z"
-    },
     "receiving-code-review": {
       "installedAt": "2026-10-16T19:00:02.649Z",
       "skillFolderHash": "b5e154fc3ec7a6a0b1e710eebacc2168620cc428",
@@ -581,16 +571,6 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
       "updatedAt": "2026-12-14T16:33:17.428Z"
-    },
-    "skill-creator": {
-      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
-      "installedAt": "2026-01-28T01:02:09.205Z",
-      "skillFolderHash": "3cf9a8db32597ba3e24b584a3d696f4e11c7d7b6",
-      "skillPath": "skills/skill-creator/SKILL.md",
-      "source": "anthropics/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/anthropics/skills.git",
-      "updatedAt": "2026-12-14T16:33:35.279Z"
     },
     "subagent-driven-development": {
       "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
