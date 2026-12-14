@@ -4,22 +4,22 @@
 This is a generated view of canonical repository artifacts, not a second source of truth.
 
 - Schema: `1.0.0`
-- Source tree: `sha256:1379b49b6e384b8302fae9a463d26233cc9b1566fa17213d71a5084d264260be`
+- Source tree: `sha256:aeb3eae7f461c32f9587f1d989d847a3c282e1361399847fe5a9a47e20dd1d60`
 - Unresolved references: `0`
 
 | Artifact | Count |
 | --- | ---: |
-| Published skills | 18 |
-| Mechanism registry records | 28 |
-| Accepted-ledger events | 34 |
+| Published skills | 20 |
+| Mechanism registry records | 32 |
+| Accepted-ledger events | 38 |
 | Rejected-ledger events | 1 |
-| Provenance-tracked claims | 43 |
-| Activation cases | 27 |
-| Router prompts | 59 |
+| Provenance-tracked claims | 56 |
+| Activation cases | 33 |
+| Router prompts | 63 |
 | Adversarial scenarios | 7 |
 | Adversarial goldens | 7 |
 | Effectiveness tasks | 1 |
-| Example projects | 6 |
+| Example projects | 7 |
 
 ## Compatibility
 

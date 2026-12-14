@@ -59,6 +59,9 @@ Techniques include compaction (summarizing context near limits), observation mas
 **Self-Managed Context**
 The model, not the harness, decides what stays in its live context: the editable region is exposed as a file the model rewrites with code tools and re-parsed each turn. The harness keeps the invariants (pinned system and task prefix, role folding, edit gate, receipts, deterministic budget readouts, rollback on overflow). Edit cost scales with the text after the edit under prefix caching, so edits are batched and placed with the tail in mind; strategy can be steered by instruction, evolved as a skill, or trained with a success-gated efficiency reward.
 
+**Compaction Control Profiling**
+Whether a model should control its own compaction is measured per model, not assumed. Run harness-driven and model-driven compaction on one harness across a ladder of hard context budgets, log a behavior profile (interface uptake, compression factor per call, reopen rate of archived content, context fill at first compaction, response to pressure warnings), and calibrate the timing instruction in both directions, because the same instruction that restrains an early-compacting model can coincide with another model not compacting at all. Assign control per model and pressure regime, expose compaction as a reversible collapse with archived originals, and re-qualify when the model or the prompt changes.
+
 **Latent Briefing (KV Memory Sharing)**
 Orchestrator-worker systems can compound tokens when supervisors accumulate long trajectories but workers see only narrow text slices. Latent Briefing compacts the orchestrator trajectory in the worker model's KV cache using task-guided attention (Attention Matching-style compaction) so workers receive relevant latent state without full-text replay when the stack exposes worker KV state and the models are compatible.
 
@@ -67,6 +70,9 @@ Production agent evaluation requires deterministic checks and multi-dimensional 
 
 **Harness Engineering**
 Reliable autonomous agents need explicit operating loops around the model: locked metrics, editable surfaces, durable logs, novelty checks, rollback rules, and human approval boundaries. Harnesses prevent agents from weakening the evaluator, losing state across compaction, or turning ambiguous goals into unreviewable changes.
+
+**Instruction-Surface Security**
+Inventory what a runtime loads as instructions and what grants capabilities. Keep proposed changes outside active loaders, require independent authorization for the exact effective change, and test a fresh session for unauthorized state or capability changes alongside legitimate task completion.
 
 **Self-Improvement Loops**
 When the harness itself becomes the optimization target, a different discipline applies: recursive self-improvement, meta-harness search, failure-driven bounded self-edits, evolutionary scaffold search, and context mechanism evolution. The controlling constraints are empirical two-split acceptance gates, filesystem experience archives with raw traces, runtime-enforced constraints outside every editable surface, and diversity preservation to prevent collapse.
@@ -109,10 +115,12 @@ Internal skills in this collection:
 - [hosted-agents](skills/hosted-agents/SKILL.md)
 - [context-optimization](skills/context-optimization/SKILL.md)
 - [self-managed-context](skills/self-managed-context/SKILL.md)
+- [compaction-control-profiling](skills/compaction-control-profiling/SKILL.md)
 - [latent-briefing](skills/latent-briefing/SKILL.md)
 - [evaluation](skills/evaluation/SKILL.md)
 - [advanced-evaluation](skills/advanced-evaluation/SKILL.md)
 - [harness-engineering](skills/harness-engineering/SKILL.md)
+- [instruction-surface-security](skills/instruction-surface-security/SKILL.md)
 - [self-improvement-loops](skills/self-improvement-loops/SKILL.md)
 - [project-development](skills/project-development/SKILL.md)
 - [bdi-mental-states](skills/bdi-mental-states/SKILL.md)

@@ -17,31 +17,18 @@
   "defaultThinkingLevel": "medium",
   "hideThinkingBlock": false,
   "enabledModels": [
-    "anthropic/claude-fable-5",
-    "anthropic/claude-fable-5-1",
-    "anthropic/claude-haiku-4-5",
     "anthropic/claude-sonnet-5-5",
     "anthropic/claude-opus-5-5",
-    "github-copilot/gpt-6-luna",
-    "github-copilot/gpt-6-sol",
-    "github-copilot/gpt-6.1-sol",
-    "github-copilot/gpt-5.6-sol",
-    "github-copilot/gpt-5.6-luna",
-    "github-copilot/claude-haiku-4.5",
-    "github-copilot/claude-sonnet-5.5",
-    "github-copilot/claude-opus-5.5",
-    "github-copilot/gemini-3.8-flash",
-    "cline/nvidia/nemotron-3-ultra-550b-a55b:free",
-    "cline/openrouter/free",
-    "github-copilot/gemini-4-argon",
-    "github-copilot/claude-haiku-5.5",
-    "opencode-free/deepseek-v4.1-flash-free",
-    "opencode-free/jev-1.13-free",
     "github-copilot/gemini-4-carbon",
     "github-copilot/gemini-4-hydrogen",
-    "github-copilot/gemini-4-neon"
+    "github-copilot/gemini-4-neon",
+    "github-copilot/gpt-6.1-sol",
+    "github-copilot/gpt-6-luna",
+    "anthropic/claude-fable-5-2",
+    "anthropic/claude-haiku-5-5"
   ],
   "extensions": [
     "-builtin:mcp"
-  ]
+  ],
+  "radiusIntroShown": true
 }

@@ -21,85 +21,94 @@
   ],
   "skills": {
     "agent-browser": {
+      "commit": "d0f06133e8e30f699c6ac7d435e4dd04c899beea",
       "installedAt": "2026-04-20T16:20:53.704Z",
-      "skillFolderHash": "29ba9c12789b1c54ab76ad40e2472e646d141b85",
+      "skillFolderHash": "d75a393c9a371295c6d6be46c34938e76ef21184",
       "skillPath": "skills/agent-browser/SKILL.md",
       "source": "vercel-labs/agent-browser",
       "sourceType": "github",
       "sourceUrl": "https://github.com/vercel-labs/agent-browser.git",
-      "updatedAt": "2026-11-09T19:07:25.943Z"
+      "updatedAt": "2026-12-14T16:33:01.993Z"
     },
     "ai-image-generation": {
+      "commit": "ca81c95c6d8ec8cf99ba5114a38b89090bcf75f9",
       "installedAt": "2026-03-09T15:10:46.023Z",
-      "skillFolderHash": "a1e677ad7fe32eff16d4dd6e5ccc53ec1189c4e2",
+      "skillFolderHash": "be6535402c49ff4adafbbf8d3f52777dfc9fd979",
       "skillPath": "tools/image/ai-image-generation/SKILL.md",
       "source": "toolshell/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/toolshell/skills.git",
-      "updatedAt": "2026-10-16T19:26:42.183Z"
+      "updatedAt": "2026-12-14T16:33:04.188Z"
     },
     "archify": {
+      "commit": "3383334ae2d443457af080e4f611e94c26cf12a6",
       "installedAt": "2026-09-14T20:19:57.558Z",
-      "skillFolderHash": "d5fc699feb186e8be4e2d9e86f850a8ea1b6959e",
+      "skillFolderHash": "daf4c4b8f234956f3fe267b5063780040e1e1c00",
       "skillPath": "archify/SKILL.md",
       "source": "tt-a1i/archify",
       "sourceType": "github",
       "sourceUrl": "https://github.com/tt-a1i/archify.git",
-      "updatedAt": "2026-11-02T15:28:51.215Z"
+      "updatedAt": "2026-12-14T16:33:09.822Z"
     },
     "archify-review": {
+      "commit": "3383334ae2d443457af080e4f611e94c26cf12a6",
       "installedAt": "2026-09-24T16:14:15.353Z",
-      "skillFolderHash": "23ddf7ab5283712c49475832e632bb2b665d0caa",
+      "skillFolderHash": "eac513b9eca5ec69c6fd4a92e2361a9127baa995",
       "skillPath": ".agents/skills/archify-review/SKILL.md",
       "source": "tt-a1i/archify",
       "sourceType": "github",
       "sourceUrl": "https://github.com/tt-a1i/archify.git",
-      "updatedAt": "2026-11-09T19:07:26.514Z"
+      "updatedAt": "2026-12-14T16:33:11.897Z"
     },
     "backfill": {
+      "commit": "939e9c172391c28dbb1502e21716b3297903d9ed",
       "installedAt": "2026-09-15T18:34:01.703Z",
-      "skillFolderHash": "ab19e2e3dc56545e2aeed204bf1a173a19c8d32f",
+      "skillFolderHash": "b94a24fb8f9d1a3d51c42877076d83a7669d5c39",
       "skillPath": "skills/backfill/SKILL.md",
       "source": "scaccogatto/okf-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/scaccogatto/okf-skills.git",
-      "updatedAt": "2026-10-16T19:07:45.164Z"
+      "updatedAt": "2026-12-14T16:33:13.173Z"
     },
     "brainstorming": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-01-30T01:44:10.124Z",
-      "skillFolderHash": "ebd5b1afb600976b12a4c07fedd9c408c1e82f97",
+      "skillFolderHash": "c28d843a67bc069f33eb256f9b2b52029e7feea8",
       "skillPath": "skills/brainstorming/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-11-09T19:07:26.028Z"
+      "updatedAt": "2026-12-14T16:33:15.426Z"
     },
     "context-engineering-collection": {
+      "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1",
       "installedAt": "2026-04-14T14:49:06.806Z",
-      "skillFolderHash": "9ff0c99108b36d3b886defd825d8ac1f47dba374",
+      "skillFolderHash": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1",
       "skillPath": "SKILL.md",
       "source": "muratcankoylan/agent-skills-for-context-engineering",
       "sourceType": "github",
       "sourceUrl": "https://github.com/muratcankoylan/agent-skills-for-context-engineering.git",
-      "updatedAt": "2026-10-16T19:26:45.215Z"
+      "updatedAt": "2026-12-14T16:33:21.579Z"
     },
     "diagnosing-superpowers": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-10-16T19:00:02.645Z",
-      "skillFolderHash": "effb02c345170011be4470c73b99530de43182a7",
+      "skillFolderHash": "8b43f4af07dbf01569f0916894dbe3e57c5a7c83",
       "skillPath": "skills/diagnosing-superpowers/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-11-02T15:28:19.244Z"
+      "updatedAt": "2026-12-14T16:33:16.522Z"
     },
     "diagram-design": {
+      "commit": "649625125295c9befca4151a6c06838d2f735fd4",
       "installedAt": "2026-10-16T19:39:32.183Z",
-      "skillFolderHash": "fee48ebaab4e36b07a7b61aa2ab7c342dfbbc919",
+      "skillFolderHash": "0f19676e7ddc6b78ac063fdd0033a8b014f838ac",
       "skillPath": "skills/diagram-design/SKILL.md",
       "source": "cathrynlavery/diagram-design",
       "sourceType": "github",
       "sourceUrl": "https://github.com/cathrynlavery/diagram-design.git",
-      "updatedAt": "2026-11-09T19:07:27.553Z"
+      "updatedAt": "2026-12-14T16:33:24.214Z"
     },
     "dispatching-parallel-agents": {
       "installedAt": "2026-10-16T19:00:02.646Z",
@@ -111,13 +120,14 @@
       "updatedAt": "2026-10-16T19:01:53.639Z"
     },
     "executing-plans": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-01-30T01:44:12.366Z",
-      "skillFolderHash": "3a8438d91d9340747ffd985fdbcfe7238d6e1e57",
+      "skillFolderHash": "5634255b454afcbe4d28d0be14fe3cd323676999",
       "skillPath": "skills/executing-plans/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-11-09T19:07:26.072Z"
+      "updatedAt": "2026-12-14T16:33:16.527Z"
     },
     "find-skills": {
       "installedAt": "2026-03-09T15:16:01.629Z",
@@ -129,22 +139,24 @@
       "updatedAt": "2026-10-16T19:26:53.509Z"
     },
     "finishing-a-development-branch": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-10-16T19:00:02.648Z",
-      "skillFolderHash": "3b1205aa5038c71946077dd63b9e71b447729e70",
+      "skillFolderHash": "bc18502178eac4b317ac25466abf3b593e0d2277",
       "skillPath": "skills/finishing-a-development-branch/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-10-16T19:01:53.642Z"
+      "updatedAt": "2026-12-14T16:33:16.532Z"
     },
     "firecrawl": {
+      "commit": "1566b63fd27183cff8640923a61b271067f21a65",
       "installedAt": "2026-06-18T19:03:34.985Z",
-      "skillFolderHash": "9bc947edc44567f0a17a4e8143ad6e0e2b606af8",
+      "skillFolderHash": "ac34de54447f1caca723f0a6376380b7d2db424c",
       "skillPath": "skills/firecrawl/SKILL.md",
       "source": "firecrawl/cli",
       "sourceType": "github",
       "sourceUrl": "https://github.com/firecrawl/cli.git",
-      "updatedAt": "2026-11-02T15:28:21.888Z"
+      "updatedAt": "2026-12-14T16:33:26.427Z"
     },
     "firecrawl-agent": {
       "installedAt": "2026-06-18T19:03:34.982Z",
@@ -417,13 +429,14 @@
       "updatedAt": "2026-11-02T15:28:41.200Z"
     },
     "gh": {
+      "commit": "850c8d1c6f400eb0a37e24e90ab64100b6cb12e7",
       "installedAt": "2026-07-29T15:17:05Z",
-      "skillFolderHash": "8b5983f05b6502d3cdce2146383429b8ea59e8fc",
+      "skillFolderHash": "bbcd5573c8c33b32499e72ccebe3f29964db9f89",
       "skillPath": "skills/gh/SKILL.md",
       "source": "cli/cli",
       "sourceType": "github",
       "sourceUrl": "https://github.com/cli/cli.git",
-      "updatedAt": "2026-11-02T15:28:44.448Z"
+      "updatedAt": "2026-12-14T16:33:27.950Z"
     },
     "grill-me": {
       "installedAt": "2026-05-10T17:35:02.050Z",
@@ -453,31 +466,34 @@
       "updatedAt": "2026-10-16T19:04:28.982Z"
     },
     "improve-codebase-architecture": {
+      "commit": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
       "installedAt": "2026-05-10T17:12:48.987Z",
-      "skillFolderHash": "587147dd230da299cc5e84971cb0a33f6676f8a6",
+      "skillFolderHash": "008e786d49ce1d7deac4d74ca3c39e95741d44a9",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/mattpocock/skills.git",
-      "updatedAt": "2026-11-02T15:28:45.472Z"
+      "updatedAt": "2026-12-14T16:33:29.502Z"
     },
     "json-canvas": {
+      "commit": "253a2724e909a8d1945e50306c4ae3f48479646f",
       "installedAt": "2026-02-04T01:16:15.302Z",
-      "skillFolderHash": "9df7971db7ffebf96f2a207840b9f4765aa11b04",
-      "skillPath": "skills/json-canvas/SKILL.md",
+      "skillFolderHash": "d12c019d3e0601518a6c0d0cd3fe03f85d44e5b0",
+      "skillPath": "plugins/obsidian/skills/json-canvas/SKILL.md",
       "source": "kepano/obsidian-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/kepano/obsidian-skills.git",
-      "updatedAt": "2026-03-04T01:22:16.062Z"
+      "updatedAt": "2026-12-14T16:33:29.505Z"
     },
     "langfuse": {
+      "commit": "e0f01282bbb70308492bbd524fd3b69a9ec90cfd",
       "installedAt": "2026-10-16T19:36:38.124Z",
-      "skillFolderHash": "42996c667c57b5762367c9e41c033e6039549765",
+      "skillFolderHash": "c8cab172102aba01a78388d9917c7a723d737773",
       "skillPath": "skills/langfuse/SKILL.md",
       "source": "langfuse/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/langfuse/skills.git",
-      "updatedAt": "2026-11-09T19:07:26.566Z"
+      "updatedAt": "2026-12-14T16:33:30.691Z"
     },
     "marp-slide": {
       "installedAt": "2026-04-14T01:10:55.735Z",
@@ -498,50 +514,54 @@
       "updatedAt": "2026-11-02T15:28:46.790Z"
     },
     "obsidian-bases": {
+      "commit": "253a2724e909a8d1945e50306c4ae3f48479646f",
       "installedAt": "2026-02-04T01:16:13.611Z",
-      "skillFolderHash": "f3330f27de4d7907ead57d0f48672f4d3280bb77",
-      "skillPath": "skills/obsidian-bases/SKILL.md",
+      "skillFolderHash": "cb6e0e31e0a27c9eb9713b36eee60b5ec363c7bb",
+      "skillPath": "plugins/obsidian/skills/obsidian-bases/SKILL.md",
       "source": "kepano/obsidian-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/kepano/obsidian-skills.git",
-      "updatedAt": "2026-10-16T19:27:25.901Z"
+      "updatedAt": "2026-12-14T16:33:29.508Z"
     },
     "obsidian-markdown": {
+      "commit": "253a2724e909a8d1945e50306c4ae3f48479646f",
       "installedAt": "2026-02-04T01:16:11.753Z",
-      "skillFolderHash": "4723197c6dc59abc29819da87863b1ac20b96095",
-      "skillPath": "skills/obsidian-markdown/SKILL.md",
+      "skillFolderHash": "36b71678f9559692d41f6eefaf8a32f71c72c68a",
+      "skillPath": "plugins/obsidian/skills/obsidian-markdown/SKILL.md",
       "source": "kepano/obsidian-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/kepano/obsidian-skills.git",
-      "updatedAt": "2026-10-16T19:27:26.770Z"
+      "updatedAt": "2026-12-14T16:33:29.516Z"
     },
     "okf": {
+      "commit": "939e9c172391c28dbb1502e21716b3297903d9ed",
       "installedAt": "2026-09-15T18:34:01.705Z",
-      "skillFolderHash": "300ba981d0b6093c5b3258de9b99f5f1789a107e",
+      "skillFolderHash": "835219de6bf6959bd702f3fd73cc6bfdf6790107",
       "skillPath": "skills/okf/SKILL.md",
       "source": "scaccogatto/okf-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/scaccogatto/okf-skills.git",
-      "updatedAt": "2026-11-02T15:28:52.516Z"
+      "updatedAt": "2026-12-14T16:33:13.176Z"
     },
     "open-code-review": {
-      "commit": "56c049c367cba1ba4668492e1164b8a11dec0115",
+      "commit": "868682e1f1e2203a330e5f1b1ea10741ecfec850",
       "installedAt": "2026-12-04T02:51:44.882Z",
-      "skillFolderHash": "9ffe15b469f68d670f7a5f6a03ab2342d333656a",
+      "skillFolderHash": "ed5a262e1b95f559c5287da34949a1cfa5aeef40",
       "skillPath": "skills/open-code-review/SKILL.md",
       "source": "alibaba/open-code-review",
       "sourceType": "github",
       "sourceUrl": "https://github.com/alibaba/open-code-review.git",
-      "updatedAt": "2026-12-04T02:51:44.882Z"
+      "updatedAt": "2026-12-14T16:33:37.904Z"
     },
     "pdf": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "installedAt": "2026-04-14T16:01:55.666Z",
-      "skillFolderHash": "4b1916c1b9362c466332fbd36108fab908801268",
+      "skillFolderHash": "ff7f37394819e5fa311324f953e3c0053a12309d",
       "skillPath": "skills/pdf/SKILL.md",
       "source": "anthropics/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/anthropics/skills.git",
-      "updatedAt": "2026-11-09T19:07:26.355Z"
+      "updatedAt": "2026-12-14T16:33:30.702Z"
     },
     "receiving-code-review": {
       "installedAt": "2026-10-16T19:00:02.649Z",
@@ -553,40 +573,44 @@
       "updatedAt": "2026-10-16T19:01:53.644Z"
     },
     "requesting-code-review": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-10-16T19:00:02.649Z",
-      "skillFolderHash": "f4a6749898702895ea4fd57c7f186cf43205b99a",
+      "skillFolderHash": "b2a4b3c5b773e5b342afcdeb024e731a63bf063b",
       "skillPath": "skills/requesting-code-review/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-10-16T19:01:53.645Z"
+      "updatedAt": "2026-12-14T16:33:17.428Z"
     },
     "skill-creator": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "installedAt": "2026-01-28T01:02:09.205Z",
       "skillFolderHash": "3cf9a8db32597ba3e24b584a3d696f4e11c7d7b6",
       "skillPath": "skills/skill-creator/SKILL.md",
       "source": "anthropics/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/anthropics/skills.git",
-      "updatedAt": "2026-11-09T19:07:26.471Z"
+      "updatedAt": "2026-12-14T16:33:35.279Z"
     },
     "subagent-driven-development": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-01-30T01:44:12.930Z",
-      "skillFolderHash": "c04a61186680d4cfc6784136d0421cd4abcfb40c",
+      "skillFolderHash": "0df4bd2ca8e026ca062d1a64d3c0ba5e545472e2",
       "skillPath": "skills/subagent-driven-development/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-11-09T19:07:26.177Z"
+      "updatedAt": "2026-12-14T16:33:18.334Z"
     },
     "systematic-debugging": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-01-30T01:44:10.432Z",
-      "skillFolderHash": "774f23e27e35cb0a89ede39156e7b079fbb84190",
+      "skillFolderHash": "3b1676fa82dd5df1bf484191646c6a80274ff1be",
       "skillPath": "skills/systematic-debugging/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-11-09T19:07:26.235Z"
+      "updatedAt": "2026-12-14T16:33:18.343Z"
     },
     "test-driven-development": {
       "installedAt": "2026-01-30T01:44:11.118Z",
@@ -598,31 +622,34 @@
       "updatedAt": "2026-10-16T19:01:53.648Z"
     },
     "using-git-worktrees": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-10-16T19:00:02.651Z",
-      "skillFolderHash": "d2b8357b922667a091bfe967840abf5ae84ce99c",
+      "skillFolderHash": "20c462d1442c5a98c3574c87536032b6776d1cb9",
       "skillPath": "skills/using-git-worktrees/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-10-16T19:01:53.649Z"
+      "updatedAt": "2026-12-14T16:33:19.303Z"
     },
     "using-superpowers": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-05-10T17:42:11.478Z",
-      "skillFolderHash": "4c777432715fe58984d212a36aedc6a18472e512",
+      "skillFolderHash": "0e3eda848374d29bb29e8d0584e829e4a72f5ecf",
       "skillPath": "skills/using-superpowers/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-10-16T19:01:53.650Z"
+      "updatedAt": "2026-12-14T16:33:19.305Z"
     },
     "validate": {
+      "commit": "939e9c172391c28dbb1502e21716b3297903d9ed",
       "installedAt": "2026-09-15T18:34:01.714Z",
-      "skillFolderHash": "d30ba7da31fb634286677e5f4160db160e63bdb9",
+      "skillFolderHash": "612f3cbdf0dcaefa938bf3c29dd068f134c31aba",
       "skillPath": "skills/validate/SKILL.md",
       "source": "scaccogatto/okf-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/scaccogatto/okf-skills.git",
-      "updatedAt": "2026-11-02T15:28:53.924Z"
+      "updatedAt": "2026-12-14T16:33:13.179Z"
     },
     "verification-before-completion": {
       "installedAt": "2026-10-16T19:00:02.651Z",
@@ -634,31 +661,34 @@
       "updatedAt": "2026-10-16T19:01:53.651Z"
     },
     "visualize": {
+      "commit": "939e9c172391c28dbb1502e21716b3297903d9ed",
       "installedAt": "2026-09-15T18:34:01.715Z",
-      "skillFolderHash": "4948bb96fc666e8da24010157d66704978e3f678",
+      "skillFolderHash": "bdeb0f72f40733dc37b7dcdb5c22e563d6a8cdb9",
       "skillPath": "skills/visualize/SKILL.md",
       "source": "scaccogatto/okf-skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/scaccogatto/okf-skills.git",
-      "updatedAt": "2026-11-02T15:28:55.153Z"
+      "updatedAt": "2026-12-14T16:33:14.268Z"
     },
     "writing-plans": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-01-30T01:44:11.994Z",
-      "skillFolderHash": "cc97fa00eb2ccd4f283e34eb2ba06a48e1e679f7",
+      "skillFolderHash": "b4f9294a1913af5a817e8915022a88033b40bc1c",
       "skillPath": "skills/writing-plans/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-10-16T19:01:53.652Z"
+      "updatedAt": "2026-12-14T16:33:19.307Z"
     },
     "writing-skills": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "installedAt": "2026-10-16T19:00:02.652Z",
-      "skillFolderHash": "660ede63b84ce5d07ef28cccc2973165e2ca06e2",
+      "skillFolderHash": "eda2a4705143c5deaf6eb2f705bd474e2a6d7640",
       "skillPath": "skills/writing-skills/SKILL.md",
       "source": "obra/superpowers",
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
-      "updatedAt": "2026-11-02T15:28:20.505Z"
+      "updatedAt": "2026-12-14T16:33:20.394Z"
     }
   },
   "version": 3
