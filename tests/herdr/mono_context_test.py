@@ -45,6 +45,10 @@ class MonoContextTests(unittest.TestCase):
         self.put(seed / 'app/.agents/skills/shared/SKILL.md', 'App wins')
         (seed / 'app/.claude').mkdir()
         (seed / 'app/.claude/skills').symlink_to('../.agents/skills')
+        self.put(seed / 'app/.claude/hooks/log-event.py', '#!/bin/sh\nprintf "app hook"\n')
+        (seed / 'app/.claude/hooks/log-event.py').chmod(0o755)
+        self.put(seed / 'platform/services/.claude/hooks/beacon.py', 'PS beacon')
+        self.put(seed / 'platform/services/.claude/hooks/log-event.py', 'PS loses')
         self.put(seed / 'platform/services/.claude/skills/ps-only/SKILL.md', 'PS skill')
         self.put(seed / 'platform/services/.claude/skills/shared/SKILL.md', 'PS loses')
         self.put(seed / 'platform/services/.claude/skills/shared/references/ps.md', 'PS reference')
@@ -84,6 +88,12 @@ class MonoContextTests(unittest.TestCase):
         self.assertEqual((skills / 'shared/SKILL.md').read_text(), 'App wins')
         self.assertEqual((skills / 'shared/references/ps.md').read_text(), 'PS reference')
         self.assertEqual((project / '.claude/skills').resolve(), skills.resolve())
+        hooks = project / '.claude/hooks'
+        self.assertTrue((hooks / 'log-event.py').is_symlink())
+        self.assertEqual(self.run_command('sh', '-c',
+                         '"${CLAUDE_PROJECT_DIR}/.claude/hooks/log-event.py"',
+                         extra={'CLAUDE_PROJECT_DIR': str(project)}).stdout, 'app hook')
+        self.assertEqual((hooks / 'beacon.py').read_text(), 'PS beacon')
 
     def test_release_worktree_tracks_selected_base_without_requiring_main(self):
         seed = self.root / 'seed'
@@ -165,6 +175,26 @@ class MonoContextTests(unittest.TestCase):
         (ps / '.claude/skills').rename(ps / 'agent-skills')
         (ps / '.claude/skills').symlink_to('../agent-skills')
         self.launch()
+        self.assert_combined(project)
+
+    def test_symlinked_hook_roots_are_merged_without_shadowing_later_sources(self):
+        self.launch()
+        project = self.workspace / 'ABC-990001'
+        app = project / 'app'
+        (app / '.claude/hooks').rename(app / 'agent-hooks')
+        (app / '.claude/hooks').symlink_to('../agent-hooks')
+        self.launch()
+        self.assert_combined(project)
+
+    def test_reuse_discovers_new_hooks_without_modifying_sources(self):
+        self.launch()
+        project = self.workspace / 'ABC-990001'
+        source = project / 'platform/services/.claude/hooks/new-hook.py'
+        self.put(source, 'new hook')
+        shutil.rmtree(project / '.claude/hooks')
+        self.launch()
+        self.assertTrue((project / '.claude/hooks/new-hook.py').is_symlink())
+        self.assertEqual(source.read_text(), 'new hook')
         self.assert_combined(project)
 
     def test_multirepo_parent_merges_all_three_sources(self):

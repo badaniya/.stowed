@@ -75,12 +75,13 @@ build_context_tree() {
 # aggregate_context_trees <destination_parent> <source_root>...
 aggregate_context_trees() {
 	local parent=$1 context_dir root temp source_root
-	local -a skill_sources=()
+	local -a skill_sources=() hook_sources=()
 	shift
 	# Some sources use .agents/skills and others .claude/skills.
 	# Preserve source precedence across both layouts.
 	for source_root in "$@"; do
 		skill_sources+=("$source_root/.agents" "$source_root/.claude")
+		hook_sources+=("$source_root/.claude")
 	done
 	for context_dir in "${CONTEXT_DIRS[@]}"; do
 		root="$parent/$context_dir"
@@ -100,6 +101,12 @@ aggregate_context_trees() {
 			rm -f -- "$temp/skills/$CONTEXT_MARKER"
 		else
 			ln -s ../.agents/skills "$temp/skills"
+			# Merge hooks explicitly, following symlinked source roots just as
+			# skills do, so one directory link cannot hide later sources' hooks.
+			# Only replace our temporary tree; never write through source links.
+			rm -rf -- "$temp/hooks"
+			build_context_tree hooks "$temp/hooks" "${hook_sources[@]}"
+			rm -f -- "$temp/hooks/$CONTEXT_MARKER"
 		fi
 		rm -rf "$root"
 		mv "$temp" "$root"
