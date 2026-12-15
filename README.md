@@ -51,6 +51,10 @@ This repository is used to store all dot-config files for various shells and edi
 - pi
 - agents (centralized skills for AI tools)
 
+**Stowed Optional AI Skill Configurations:**
+
+- opencodereview (OCR delegation-mode code review skill; [setup and privacy defaults](#4-open-code-review---delegation-mode-code-review-skill))
+
 ## How To Use GNU Stow
 
 ### 1) Install GNU Stow
@@ -835,15 +839,35 @@ graphify install --platform agents
 curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash
 ```
 
-### 4) Open-Code-Review - Code Review
+### 4) Open-Code-Review - Delegation-Mode Code Review Skill
+
+Use `open-code-review-delegate` to review with the host agent's model rather than
+configuring a separate OCR model provider. The `opencodereview` Stow package
+manages this skill's supporting CLI configuration, not a standalone agent harness.
 
 ```bash
-# Install and Upgrade CLI
+# Install or explicitly upgrade the supporting CLI
 npm install -g @alibaba-group/open-code-review
 
-# Install and Upgrade Skill
-npx skills add alibaba/open-code-review --skill open-code-review -g
+# Install or upgrade the delegation skill
+npx skills add alibaba/open-code-review --skill open-code-review-delegate -g
+
+# Preview the configuration symlink; back up any conflicting config first
+stow --simulate -d "$HOME/.stowed" -t "$HOME" --no-folding opencodereview
+# After reviewing conflicts and backups, rerun without --simulate.
 ```
+
+This links `~/.opencodereview/config.json` to
+`opencodereview/.opencodereview/config.json` in this repository. The config disables
+telemetry and telemetry content logging. The shared `bash/.bash_profile` (also
+sourced by Zsh) exports `OCR_NO_UPDATE=1` to disable the npm launcher's automatic
+update checks and installations, plus `OCR_ENABLE_TELEMETRY=0` as a secondary
+opt-out. Keep `telemetry.enabled=false` in the JSON config: the environment flag
+alone does not override an enabled config in the audited OCR version.
+
+Open a new terminal or export both variables in the current shell, then restart
+any running host agent so OCR subprocesses inherit them. Delegation avoids OCR's
+own LLM calls; the host agent's model-provider data handling still applies.
 
 ### 5) Herdr - Terminal Multiplexer for AI Agents
 

@@ -114,3 +114,9 @@ path_dedup() {
 }
 path_dedup
 unset -f path_dedup
+
+# OCR privacy defaults (shared by Bash and Zsh).
+# Also set telemetry.enabled=false in ~/.opencodereview/config.json:
+# OCR_ENABLE_TELEMETRY=0 alone does not override an enabled config.
+export OCR_NO_UPDATE=1
+export OCR_ENABLE_TELEMETRY=0
