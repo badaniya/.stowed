@@ -120,11 +120,16 @@ class ActionTooling:
                 rows.append({'tool': name, 'ok': available, 'detail': 'private shell declarations must already exist'})
                 continue
             binary = self.tooling.executable(name)
-            args = arguments.get(name)
+            minimum = self.tooling.manifest['minimum_versions'].get(name)
+            args = arguments.get(name, ['--version'] if minimum else None)
             ok = bool(binary)
             if binary and args:
-                ok = self.tooling.probe([binary, *args])[0]
-            rows.append({'tool': name, 'ok': ok, 'detail': 'local executable prerequisite'})
+                ok, output = self.tooling.probe([binary, *args])
+                ok = ok and self.tooling.version_ready(name, output)
+            detail = 'local executable prerequisite'
+            if minimum:
+                detail += '; minimum version ' + minimum
+            rows.append({'tool': name, 'ok': ok, 'detail': detail})
         if 'jira-work' in tools:
             binary = self.tooling.executable('jira-work')
             ready = bool(binary) and self.tooling.probe([binary, '--check'])[0]

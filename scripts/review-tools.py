@@ -18,6 +18,13 @@ def version(text):
     return match.group(1) if match else None
 
 
+def supported_version(text, minimum):
+    """Accept stable numeric versions at or above a declared compatibility floor."""
+    match = re.search(r'(?<![\w.])v?(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?(?![\w.+-])', text)
+    return bool(match and not match.group(2)
+                and tuple(map(int, match.group(1).split('.'))) >= tuple(map(int, minimum.split('.'))))
+
+
 class Tooling:
     def __init__(self, home=None, env=None, root=ROOT):
         self.home = Path(home or Path.home())
@@ -30,7 +37,13 @@ class Tooling:
             raise ValueError('Unsupported review-tools manifest')
         for name in ['tuicr', 'gh-dash']:
             if not re.fullmatch(r'\d+\.\d+\.\d+', self.manifest[name]['version']):
-                raise ValueError('Invalid version pin')
+                raise ValueError('Invalid installer version')
+        for minimum in self.manifest['minimum_versions'].values():
+            if not isinstance(minimum, str) or not re.fullmatch(r'\d+\.\d+\.\d+', minimum):
+                raise ValueError('Invalid minimum version')
+        for name in ['tuicr', 'gh-dash']:
+            if not supported_version(self.manifest[name]['version'], self.manifest['minimum_versions'][name]):
+                raise ValueError('Installer target is below the supported minimum')
         self.env = dict(os.environ if env is None else env)
         for key in ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']:
             self.env.pop(key, None)
@@ -56,6 +69,10 @@ class Tooling:
             return r.returncode == 0, r.stdout
         except (OSError, subprocess.TimeoutExpired):
             return False, ''
+
+    def version_ready(self, name, output):
+        minimum = self.manifest['minimum_versions'].get(name)
+        return minimum is None or supported_version(output, minimum)
 
     def executable(self, name):
         return shutil.which(name, path=self.env['PATH'])
@@ -116,25 +133,26 @@ class Tooling:
             available = False
         return str(binary) if available else self.executable('gh-dash')
 
-    def dash_local_registration(self, pin):
+    def dash_local_registration(self):
         # gh extension list may require native login even for a local inventory.
         # Accept only the flat scalar metadata written by gh for this pinned
         # public extension; never decrypt credentials during a readiness check.
         data = Path(self.env.get('XDG_DATA_HOME') or self.home / '.local/share')
         manifest = data / 'gh/extensions/gh-dash/manifest.yml'
         owner, name = self.manifest['gh-dash']['repository'].split('/')
-        expected = {'owner': owner, 'name': name, 'host': 'github.com', 'tag': 'v' + pin, 'ispinned': 'true'}
+        expected = {'owner': owner, 'name': name, 'host': 'github.com'}
         try:
             if manifest.is_symlink() or not manifest.is_file():
                 return False
             found = {}
             for line in manifest.read_text().splitlines():
                 key, separator, value = line.partition(':')
-                if separator and key in expected:
+                if separator and key in {*expected, 'tag'}:
                     if key in found:
                         return False
                     found[key] = value.strip()
-            return found == expected
+            tag = found.pop('tag', '')
+            return found == expected and bool(re.fullmatch(r'v?\d+\.\d+\.\d+(?:\+[\w.-]+)?', tag)) and self.version_ready('gh-dash', tag)
         except (OSError, UnicodeError, ValueError):
             return False
 
@@ -151,13 +169,10 @@ class Tooling:
                 continue
             binary = self.executable(name)
             ok, output = self.probe([binary, *arguments]) if binary else (False, '')
-            if name == 'node' and ok:
-                found = version(output)
-                minimum = self.manifest['node_minimum']
-                ok = bool(found) and tuple(map(int, found.split('.'))) >= tuple(map(int, minimum.split('.')))
+            ok = ok and self.version_ready(name, output)
             detail = 'runnable' if ok else 'missing/unusable prerequisite'
-            if name == 'node' and not ok:
-                detail += '; Node >= ' + self.manifest['node_minimum']
+            if name in self.manifest['minimum_versions']:
+                detail += '; minimum version ' + self.manifest['minimum_versions'][name]
             add(name, ok, detail)
         for name in self.manifest['wrappers']:
             if name in wanted:
@@ -173,20 +188,20 @@ class Tooling:
         if 'tuicr' in wanted:
             binary = self.executable('tuicr')
             ok, output = self.probe([binary, '--version']) if binary else (False, '')
-            pin = self.manifest['tuicr']['version']
-            add('tuicr', ok and version(output) == pin and self.tuicr_config_ready(),
-                'required version ' + pin + ' and Stow-linked Catppuccin Mocha config')
+            minimum = self.manifest['minimum_versions']['tuicr']
+            add('tuicr', ok and self.version_ready('tuicr', output) and self.tuicr_config_ready(),
+                'minimum version ' + minimum + ' and Stow-linked Catppuccin Mocha config')
         if 'gh-dash' in wanted:
             gh = self.executable('gh')
             registered, output = self.probe([gh, 'extension', 'list']) if gh else (False, '')
-            pin = self.manifest['gh-dash']['version']
+            minimum = self.manifest['minimum_versions']['gh-dash']
             registered = registered and any(self.manifest['gh-dash']['repository'] in line
-                                            and version(line) == pin for line in output.splitlines())
-            registered = registered or self.dash_local_registration(pin)
+                                            and self.version_ready('gh-dash', line) for line in output.splitlines())
+            registered = registered or self.dash_local_registration()
             binary = self.dash_binary()
             ok, output = self.probe([binary, '--version']) if binary else (False, '')
-            add('gh-dash', registered and ok and version(output) == pin,
-                'registered extension and runnable binary required at ' + pin)
+            add('gh-dash', registered and ok and self.version_ready('gh-dash', output),
+                'registered extension and runnable binary required at minimum ' + minimum)
         return rows
 
     def execute(self, command, env=None):
@@ -205,7 +220,7 @@ class Tooling:
             entry = self.manifest['tuicr']
             binary = self.executable('tuicr')
             ok, output = self.probe([binary, '--version']) if binary else (False, '')
-            if not ok or version(output) != entry['version']:
+            if not ok or not self.version_ready('tuicr', output):
                 mise = self.executable('mise')
                 if not mise:
                     raise RuntimeError('Install mise before installing tuicr')
@@ -219,6 +234,10 @@ class Tooling:
             env['PATH'] = str(self.launcher.parent) + os.pathsep + env['PATH']
             self.execute(['bash', str(self.root / 'scripts/pi-bootstrap.sh')], env)
         if 'gh-dash' in missing:
+            binary = self.dash_binary()
+            healthy, output = self.probe([binary, '--version']) if binary else (False, '')
+            if healthy and self.version_ready('gh-dash', output):
+                raise RuntimeError('Supported gh-dash binary has invalid extension registration; repair registration explicitly')
             # Public downloads use an existing scoped wrapper, never native-token fallback.
             wrapper = self.home / '.local/bin/gh-work'
             try:

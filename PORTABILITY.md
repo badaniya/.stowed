@@ -51,7 +51,19 @@ An existing runnable native Claude does not require Node; its npm installer does
 The pinned npm setup hook is hash-verified before finishing native-binary setup
 on backends that skip package hooks. Installation never supplies Claude login,
 automatically accepts first-run onboarding, or changes permission mode.
-Tuicr is pinned to 0.30.0 (matching mise) and the gh-dash extension to 4.26.3.
+Workspace-creation dependencies use minimum-version or runnable/capability checks,
+not exact installer-version matches. `scripts/review-tools.json` centralizes
+`minimum_versions`: Node >= 22.19.0, Tuicr >= 0.30.0 and gh-dash >= 4.26.3.
+The shared action checker applies declared floors to other dependencies too;
+tools without an established floor retain their existing capability checks.
+Stable newer versions are accepted (including build metadata); prereleases and
+unparseable version output are rejected where a floor is declared.
+Installer targets remain separate: Tuicr 0.31.0 and gh-dash 4.26.3. A supported
+selected binary is never downgraded to match these targets. gh-dash registration
+may be pinned or unpinned; a supported binary with broken registration requires
+explicit registration repair rather than binary replacement. Pi launcher metadata
+consistency and installer source/hash checks remain integrity requirements, not
+compatibility pins. Checks never decrypt credentials or log in.
 Review dashboards derive their effective config from the shared
 `gh-dash/.config/gh-dash/config.yml`, replacing only the branch PR section.
 That file uses JSON syntax (valid YAML) so the existing jq dependency can preserve

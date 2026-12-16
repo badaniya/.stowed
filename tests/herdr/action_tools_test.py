@@ -42,11 +42,21 @@ class ActionToolTests(unittest.TestCase):
         self.engine.manifest['scopes']['review']['state'] = []
         with mock.patch.object(self.engine, 'requirements', return_value={'tuicr'}), \
                 mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/tuicr'), \
-                mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'tuicr 0.30.0')), \
+                mock.patch.object(self.engine.tooling, 'probe', return_value=(True, 'tuicr ' + self.engine.tooling.manifest['tuicr']['version'])), \
                 mock.patch.object(self.engine, 'install_missing') as install:
             self.engine.ensure('review')
             install.assert_not_called()
         self.assertTrue(self.engine.tooling.tuicr_config_ready())
+
+    def test_action_dependencies_use_shared_minimum_policy(self):
+        self.engine.tooling.manifest['minimum_versions'] = {'herdr': '0.20.0'}
+        with mock.patch.object(self.engine, 'requirements', return_value={'herdr'}), \
+                mock.patch.object(self.engine.tooling, 'executable', return_value='/fixture/herdr'):
+            for version, expected in [('0.19.0', False), ('0.20.0', True), ('0.100.0', True), ('unknown', False)]:
+                with self.subTest(version=version), mock.patch.object(
+                        self.engine.tooling, 'probe', return_value=(True, 'herdr ' + version)):
+                    row = next(r for r in self.engine.check('sandbox-create') if r['tool'] == 'herdr')
+                    self.assertEqual(row['ok'], expected)
 
     def test_every_action_tool_has_an_explicit_config_classification(self):
         for scope in self.engine.manifest['scopes']:

@@ -1,8 +1,10 @@
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -24,7 +26,8 @@ class ReviewToolsTest(unittest.TestCase):
         self.tool('node', 'v24.0.0')
         for name in ['npm', 'git', 'jq', 'rg', 'nvim', 'incus', 'pass', 'gpg', 'labctl', 'gh-work', 'pass-unlocked']:
             self.tool(name, 'fixture 1.0.0')
-        self.tool('tuicr', 'tuicr 0.30.0')
+        self.tuicr_pin = json.loads((ROOT / 'scripts/review-tools.json').read_text())['tuicr']['version']
+        self.tool('tuicr', 'tuicr ' + self.tuicr_pin)
         self.dash_pin = json.loads((ROOT / 'scripts/review-tools.json').read_text())['gh-dash']['version']
         self.tool('gh', 'gh dash\tdlvhdr/gh-dash\tv' + self.dash_pin)
         self.tool('gh-dash', 'gh-dash version ' + self.dash_pin)
@@ -43,7 +46,7 @@ class ReviewToolsTest(unittest.TestCase):
 
     def tool(self, name, output, code=0):
         p = self.bin / name
-        p.write_text('#!/bin/sh\nprintf "%s\\n" ' + repr(output) + '\nexit ' + str(code) + '\n')
+        p.write_text('#!/bin/sh\nprintf "%s\\n" ' + shlex.quote(output) + '\nexit ' + str(code) + '\n')
         p.chmod(0o755)
 
     def bad(self):
@@ -51,6 +54,67 @@ class ReviewToolsTest(unittest.TestCase):
 
     def test_complete_fixture_passes(self):
         self.assertEqual(self.bad(), set())
+
+    def test_mise_declared_tuicr_passes_without_reinstall(self):
+        tools = tomllib.loads((ROOT / 'mise/.config/mise/config.toml').read_text())['tools']
+        self.tool('tuicr', 'tuicr ' + tools['cargo:tuicr'])
+        self.assertEqual(self.checker.check(selected={'tuicr'})[0]['ok'], True)
+        with patch.object(self.checker, 'execute', side_effect=AssertionError('must not reinstall')):
+            self.checker.install(selected={'tuicr'})
+
+    def test_supported_versions_never_reinstall(self):
+        for tuicr, dash in [('0.30.0', '4.26.3'), ('0.31.0', '4.27.0'), ('0.100.0', '10.0.0')]:
+            with self.subTest(tuicr=tuicr, dash=dash):
+                self.tool('tuicr', 'tuicr ' + tuicr)
+                self.tool('gh', 'gh dash\tdlvhdr/gh-dash\tv' + dash)
+                self.tool('gh-dash', 'gh-dash version ' + dash)
+                self.assertEqual(self.bad(), set())
+                with patch.object(self.checker, 'execute', side_effect=AssertionError('must not reinstall')):
+                    self.checker.install()
+
+    def test_minimum_version_rejects_bad_or_prerelease_versions(self):
+        for output in ['tuicr 0.29.9', 'tuicr unknown', 'tuicr 0.30.0-rc.1']:
+            with self.subTest(output=output):
+                self.tool('tuicr', output)
+                self.assertIn('tuicr', self.bad())
+        self.tool('tuicr', 'tuicr 0.30.0+build.1')
+        self.assertNotIn('tuicr', self.bad())
+
+    def test_newer_dash_local_metadata_does_not_need_pin_or_auth(self):
+        self.tool('gh', 'authentication required', code=1)
+        directory = self.home / '.local/share/gh/extensions/gh-dash'
+        directory.mkdir(parents=True)
+        (directory / 'manifest.yml').write_text(
+            'owner: dlvhdr\nname: gh-dash\nhost: github.com\ntag: v4.27.0\nispinned: false\n')
+        self.tool('gh-dash', 'gh-dash version 4.27.0')
+        self.assertNotIn('gh-dash', self.bad())
+
+    def test_newer_dash_with_broken_registration_is_not_downgraded(self):
+        self.tool('gh', 'no extensions')
+        self.tool('gh-dash', 'gh-dash version 4.100.0')
+        local_bin = self.home / '.local/bin'
+        local_bin.mkdir(parents=True)
+        (local_bin / 'gh-work').symlink_to(self.bin / 'gh-work')
+        with patch.object(self.checker, 'execute', side_effect=AssertionError('must not downgrade')), \
+                self.assertRaisesRegex(RuntimeError, 'registration'):
+            self.checker.install(selected={'gh-dash'})
+
+    def test_newer_tuicr_config_repair_preserves_binary(self):
+        self.tool('tuicr', 'tuicr 0.100.0')
+        self.theme.unlink()
+        original = self.checker.execute
+        def execute(command, env=None):
+            self.assertNotIn('install', command)
+            original(command, env)
+        with patch.object(self.checker, 'execute', side_effect=execute):
+            self.checker.install(selected={'tuicr'})
+        self.assertTrue(self.checker.tuicr_config_ready())
+
+    def test_declared_prerequisite_minimum_uses_shared_policy(self):
+        self.checker.manifest['minimum_versions'] = {'git': '2.40.0'}
+        for found, expected in [('2.39.9', False), ('2.40.0', True), ('2.100.0', True)]:
+            self.tool('git', 'git version ' + found)
+            self.assertEqual(self.checker.check(selected={'git'})[0]['ok'], expected)
 
     def test_missing_theme_link_is_readonly_failure(self):
         self.theme.unlink()
@@ -95,7 +159,7 @@ class ReviewToolsTest(unittest.TestCase):
         self.checker.install(selected={'tuicr'})
         self.assertEqual((custom / 'tuicr/config.toml').resolve(), (ROOT / 'tuicr/.config/tuicr/config.toml').resolve())
 
-    def test_exact_pin_and_broken_shim_are_reported(self):
+    def test_below_minimum_and_broken_shim_are_reported(self):
         self.tool('tuicr', 'tuicr 0.29.0')
         self.tool('nvim', 'synthetic-credential', code=1)
         self.assertEqual(self.bad(), {'tuicr', 'nvim'})
@@ -117,8 +181,7 @@ class ReviewToolsTest(unittest.TestCase):
         self.tool('gh-work', 'must not decrypt credentials', code=1)
         self.assertNotIn('gh-dash', self.bad())
         for change in [('host: github.com', 'host: wrong.example'),
-                       ('tag: v' + self.dash_pin, 'tag: v0.0.1'),
-                       ('ispinned: true', 'ispinned: false')]:
+                       ('tag: v' + self.dash_pin, 'tag: v0.0.1')]:
             original = manifest.read_text()
             manifest.write_text(original.replace(*change))
             self.assertIn('gh-dash', self.bad())
@@ -163,6 +226,7 @@ class ReviewToolsTest(unittest.TestCase):
             self.checker.install()
 
     def test_extension_upgrade_preserves_rollback_copy(self):
+        self.tool('gh-dash', 'gh-dash version 4.25.0')
         local_bin = self.home / '.local/bin'
         local_bin.mkdir(parents=True)
         (local_bin / 'gh-work').symlink_to(self.bin / 'gh-work')

@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "pi": "managed-current-version",
-  "tuicr": {"version": "0.30.0", "mise": "cargo:tuicr", "theme": "catppuccin-mocha", "stow_package": "tuicr"},
+  "tuicr": {"version": "0.31.0", "mise": "cargo:tuicr", "theme": "catppuccin-mocha", "stow_package": "tuicr"},
   "gh-dash": {"version": "4.26.3", "repository": "dlvhdr/gh-dash"},
-  "node_minimum": "22.19.0",
+  "minimum_versions": {"node": "22.19.0", "tuicr": "0.30.0", "gh-dash": "4.26.3"},
   "prerequisites": {
     "stow": ["--version"],
     "node": ["--version"],
