@@ -81,7 +81,7 @@ case $choice in
   IFS= read -r -p 'Network project [default]: ' project || exit 0
   IFS= read -r -p 'Sandbox IPv4 target: ' target || exit 0
   IFS= read -r -p 'Explicit TCP ports (tcp:443,tcp:8090; no all/UDP): ' ports || exit 0
-  printf 'Client examples: 10.64.193.50/32 = one client; 10.64.193.0/24 = a subnet; 0.0.0.0/0 = all IPv4 clients (unrestricted source access).\n'
+  printf 'Clients: 10.64.193.50/32 (one), 10.0.0.0/8 (all 10.*)\n'
   IFS= read -r -p 'Allowed client CIDRs (space-separated; enter 0.0.0.0/0 for all IPv4 clients): ' client_text || exit 0
   read -r -a clients <<<"$client_text"
   [[ -n $parent && -n $address && -n $target && -n $ports && ${#clients[@]} -gt 0 ]] || exit 1
