@@ -80,8 +80,8 @@ case $choice in
   IFS= read -r -p 'Incus bridge [agentbr0]: ' network || exit 0
   IFS= read -r -p 'Network project [default]: ' project || exit 0
   IFS= read -r -p 'Sandbox IPv4 target: ' target || exit 0
-  IFS= read -r -p 'Explicit TCP ports (tcp:443,tcp:8090; no all/UDP): ' ports || exit 0
-  IFS= read -r -p 'Allowed clients (space-separated CIDRs; e.g. 10.64.193.50/32 = one, 10.0.0.0/8 = all 10.*, 0.0.0.0/0 = all IPv4): ' client_text || exit 0
+  IFS= read -r -p 'TCP ports (e.g. tcp:8084 = System API; tcp:8084,tcp:443 = API + HTTPS; no all/UDP): ' ports || exit 0
+  IFS= read -r -p 'Allowed clients (space-separated CIDRs; e.g. 10.64.193.50/32 = one client, 10.0.0.0/8 = all 10.*; no 0.0.0.0/0): ' client_text || exit 0
   read -r -a clients <<<"$client_text"
   [[ -n $parent && -n $address && -n $target && -n $ports && ${#clients[@]} -gt 0 ]] || exit 1
   args=(create "$name" --mode host-address --parent "$parent" --address "$address"
