@@ -238,6 +238,51 @@ def recreate_monitor_pane(workspace_id, tab_id, build_panes, project, ip=None):
                 f'recreated Monitor pane {monitor_id} in Build tab {tab_id}')
 
 
+def recreate_lazydocker_pane(workspace_id, tab_id, build_panes, project):
+    """Recreate a closed bottom-left LazyDocker pane in the canonical Build split."""
+    monitor = only([pane for pane in build_panes
+                    if pane.get('label') == 'Monitor' or pane.get('label', '').startswith('Monitor - ')],
+                   f'Monitor pane in Build tab {tab_id}')
+    monitor_id = monitor['pane_id']
+    order = ('Database', 'Platform', 'App')
+    anchors = {pane.get('label'): pane['pane_id'] for pane in build_panes if pane.get('label') in order}
+    for label in order:
+        if label not in anchors:
+            raise RuntimeError(f'Cannot recreate LazyDocker pane in {tab_id}; missing {label} pane.')
+
+    staged = herdr('pane', 'move', anchors['Database'], '--new-tab', '--no-focus')
+    stage_pane = staged.get('move_result', {}).get('pane', {})
+    stage_tab_id = stage_pane.get('tab_id')
+    if not isinstance(stage_tab_id, str) or not re.fullmatch(re.escape(workspace_id) + r':t[A-Za-z0-9]+', stage_tab_id):
+        raise RuntimeError('Unsafe staging tab ID returned by Herdr.')
+    anchors['Database'] = moved_pane_id(staged, anchors['Database'])
+    for label in order[1:]:
+        moved = herdr('pane', 'move', anchors[label], '--tab', stage_tab_id, '--split', 'down', '--no-focus')
+        anchors[label] = moved_pane_id(moved, anchors[label])
+
+    split_pane = herdr('pane', 'split', monitor_id, '--direction', 'down', '--ratio', '0.42',
+                       '--cwd', str(project), '--no-focus')['pane']
+    lazy_id = split_pane['pane_id']
+    if not re.fullmatch(re.escape(workspace_id) + r':p[A-Za-z0-9]+', lazy_id):
+        raise RuntimeError('Unsafe LazyDocker pane ID returned by Herdr.')
+    herdr('pane', 'rename', lazy_id, 'LazyDocker', read=False)
+
+    reinsert = (
+        ('Database', lazy_id, 'right', '0.65'),
+        ('Platform', anchors['Database'], 'down', '0.33'),
+        ('App', anchors['Platform'], 'down', '0.5'),
+    )
+    for label, target_id, direction, ratio in reinsert:
+        moved = herdr('pane', 'move', anchors[label], '--tab', tab_id, '--target-pane', target_id,
+                      '--split', direction, '--ratio', ratio, '--no-focus')
+        anchors[label] = moved_pane_id(moved, anchors[label])
+
+    wait_for_shell(lazy_id)
+    refreshed = herdr('pane', 'list', '--workspace', workspace_id)['panes']
+    return only([pane for pane in refreshed if pane.get('pane_id') == lazy_id],
+                f'recreated LazyDocker pane {lazy_id} in Build tab {tab_id}')
+
+
 def submit_attach(pane_id, command):
     # zsh-vi-mode's read-key engine consumes rapidly batched Escape/i/paste as
     # one escape sequence and leaks its internal \\s encoding into the buffer.
@@ -288,6 +333,26 @@ def ensure_monitor_pane(workspace_id, tab_id, build_panes, project, instance, ip
     refreshed = [pane for pane in panes if pane.get('tab_id') == tab_id]
     if not any(p.get('pane_id') == recreated['pane_id'] for p in refreshed):
         refreshed.insert(0, recreated)
+    return refreshed
+
+
+def ensure_lazydocker_pane(workspace_id, tab_id, build_panes, project, instance):
+    lazy_matches = [pane for pane in build_panes if pane.get('label') == 'LazyDocker']
+    non_lazy = [label for label in LABELS if label != 'LazyDocker']
+    if len(lazy_matches) != 0 or len(build_panes) != len(non_lazy):
+        return build_panes
+    for label in non_lazy:
+        matches = [p for p in build_panes if p.get('label') == label
+                   or (label == 'Monitor' and p.get('label', '').startswith('Monitor - '))]
+        pane = only(matches, f'{label} pane in Build tab {tab_id}')
+        if not re.fullmatch(re.escape(workspace_id) + r':p[A-Za-z0-9]+', pane['pane_id']):
+            raise RuntimeError('Unsafe pane ID returned by Herdr.')
+        process_state(pane, instance)
+    recreated = recreate_lazydocker_pane(workspace_id, tab_id, build_panes, project)
+    panes = herdr('pane', 'list', '--workspace', workspace_id)['panes']
+    refreshed = [pane for pane in panes if pane.get('tab_id') == tab_id]
+    if not any(p.get('pane_id') == recreated['pane_id'] for p in refreshed):
+        refreshed.append(recreated)
     return refreshed
 
 
@@ -367,6 +432,7 @@ def attach(ticket, workspace_id=None, timeout=15.0):
     build_panes = [pane for pane in panes if pane.get('tab_id') == tab_id]
     project = resolve_project_dir(ticket, build_panes)
     build_panes = ensure_monitor_pane(workspace_id, tab_id, build_panes, project, instance, record.get('ip'))
+    build_panes = ensure_lazydocker_pane(workspace_id, tab_id, build_panes, project, instance)
     selected = select_build_panes(workspace_id, tab_id, build_panes)
 
     # Preflight every target before changing any shell, then recheck each just

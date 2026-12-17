@@ -18,6 +18,25 @@ valid_sandbox_id() {
 		$1 =~ ^REVIEW-([A-Z][A-Z0-9]*-)?PR-[1-9][0-9]*$ ]]
 }
 
+resolve_existing_workspace_dir() {
+	local recorded=$1 parent base entry candidate='' matches=0
+	[[ -n $recorded ]] || return 1
+	if [[ -d $recorded ]]; then
+		printf '%s\n' "$recorded"
+		return 0
+	fi
+	parent=${recorded%/*}
+	base=${recorded##*/}
+	[[ -n $parent && -d $parent && -n $base ]] || return 1
+	while IFS= read -r -d '' entry; do
+		[[ ${entry,,} == "${base,,}" ]] || continue
+		matches=$((matches + 1))
+		candidate="$parent/$entry"
+	done < <(find "$parent" -mindepth 1 -maxdepth 1 -type d -printf '%f\0')
+	[[ $matches -eq 1 ]] || return 1
+	printf '%s\n' "$candidate"
+}
+
 [[ $# -eq 1 ]] || {
 	usage
 	exit 1
@@ -47,7 +66,20 @@ else
 		[[ ! ${seen[$ticket]+x} ]] || die "duplicate sandbox ticket: $ticket"
 		seen[$ticket]=1
 		normalized_ticket=${ticket,,}
-		jq -e --arg ticket "$normalized_ticket" '.sandboxes[$ticket] != null and .sandboxes[$ticket].status != "destroyed"' "$state_file" >/dev/null || die "sandbox is not eligible: $ticket"
+		if jq -e --arg ticket "$normalized_ticket" '.sandboxes[$ticket] != null and .sandboxes[$ticket].status != "destroyed"' "$state_file" >/dev/null; then
+			continue
+		fi
+		# A single destroyed sandbox whose host workspace still exists is eligible
+		# for Sandbox Control so the user can recreate just the sandbox container.
+		if ((${#tickets[@]} == 1)); then
+			workspace_dir=$(jq -r --arg ticket "$normalized_ticket" \
+				'select(.sandboxes[$ticket] != null and .sandboxes[$ticket].status == "destroyed") | .sandboxes[$ticket].mount_roots.workspace // empty' \
+				"$state_file")
+			if resolve_existing_workspace_dir "$workspace_dir" >/dev/null; then
+				continue
+			fi
+		fi
+		die "sandbox is not eligible: $ticket"
 	done
 fi
 

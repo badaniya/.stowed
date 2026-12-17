@@ -141,10 +141,17 @@ capture_guest_command() {
 }
 
 # Every reconciled sandbox user receives an owner-only sudoers entry that
-# permits guest-local sudo without a password prompt.
+# permits guest-local sudo without a password prompt. Stage the temp file in
+# /var/tmp so early-boot /tmp cleanup or tmpfs mounting cannot remove it.
 capture_guest_command badaniya 1000 1000
 # shellcheck disable=SC2016 # literal guest-script source text
 assert_contains 'sudoers_file="/etc/sudoers.d/labctl-$username"'
+# shellcheck disable=SC2016 # literal guest-script source text
+assert_contains 'sudoers_temporary=$(mktemp /var/tmp/labctl-sudoers.XXXXXX)'
+# shellcheck disable=SC2016 # literal guest-script source text
+assert_contains "trap 'rm -f -- \"\$sudoers_temporary\"' EXIT"
+# shellcheck disable=SC2016 # literal guest-script source text
+assert_not_contains 'sudoers_temporary=$(mktemp)'
 assert_contains 'NOPASSWD: ALL'
 # shellcheck disable=SC2016 # literal guest-script source text
 assert_contains 'visudo -cf "$sudoers_temporary"'

@@ -19,9 +19,18 @@ fi
 
 ticket=${args[0]:-}
 bootstrap_worker=${SANDBOX_BOOTSTRAP_WORKER:-false}
+recreate_only=${SANDBOX_RECREATE_ONLY:-false}
 review_mode=${REVIEW_MODE:-false}
 jira_ticket=${REVIEW_JIRA_TICKET:-}
-if [[ $review_mode == true ]]; then
+if [[ $recreate_only == true ]]; then
+	[[ $ticket =~ ^[A-Z][A-Z0-9]+-[0-9]+$ ||
+		$ticket =~ ^[A-Z][A-Z0-9]+-[0-9]+-MONO$ ||
+		$ticket =~ ^REVIEW-[A-Z][A-Z0-9]+-[0-9]+$ ||
+		$ticket =~ ^REVIEW-([A-Z][A-Z0-9]*-)?PR-[1-9][0-9]*$ ]] || {
+		printf 'Error: invalid sandbox ticket for recreate: %s\n' "$ticket" >&2
+		exit 1
+	}
+elif [[ $review_mode == true ]]; then
 	[[ ${REVIEW_KEY:-} == "$ticket" && -n ${REVIEW_BRANCH:-} ]] || {
 		printf 'Error: review sandbox metadata is incomplete or inconsistent\n' >&2
 		exit 1
@@ -46,7 +55,7 @@ else
 fi
 # Ordinary workspaces still prove Jira availability before creating any state;
 # review launches already treated Jira as optional enrichment in the review action.
-if [[ $bootstrap_worker != true && $review_mode != true ]]; then
+if [[ $bootstrap_worker != true && $review_mode != true && $recreate_only != true ]]; then
 	python3 "$HOME/.stowed/scripts/action-tools.py" --scope sandbox-create --check || {
 		printf 'Sandbox tools incomplete: run python3 ~/.stowed/scripts/action-tools.py --scope sandbox-create --setup\n' >&2
 		exit 1
@@ -61,13 +70,13 @@ normalized_ticket=${ticket,,}
 spreader_dir="${HOME}/.config/herdr-spreader"
 # Check host programs before creating state, worktrees, panes or a sandbox.
 # Worker processes inherit the already-checked parent launch.
-if [[ $review_mode == true && $bootstrap_worker != true ]]; then
+if [[ $review_mode == true && $bootstrap_worker != true && $recreate_only != true ]]; then
 	python3 "$HOME/.stowed/scripts/review-tools.py" --check || {
 		printf 'Review tools incomplete: run DOTFILES_PROFILE=work bash ~/.stowed/scripts/bootstrap.sh\n' >&2
 		exit 1
 	}
 fi
-if [[ $review_mode == true ]]; then
+if [[ $review_mode == true && $recreate_only != true ]]; then
 	# shellcheck source=/dev/null
 	source "${spreader_dir}/monorepo-review-sandbox.sh"
 fi
@@ -215,7 +224,9 @@ bootstrap_sandbox() {
 	printf '→ Creating sandbox %s…\n' "$ticket"
 	run_labctl create || return 1
 	python3 "${spreader_dir}/install-pane-shell.py" --project "$(run_labctl_without_ticket instance-project)" --instance "$normalized_ticket" || return 1
-	publish_monitor_label || return 1
+	if [[ $recreate_only != true ]]; then
+		publish_monitor_label || return 1
+	fi
 	instance_user=$(run_labctl_without_ticket instance-user) || return 1
 	[[ $instance_user =~ ^[a-z_][a-z0-9_-]*$ ]] || {
 		printf 'Error: labctl returned an unsafe sandbox user name\n' >&2
@@ -463,6 +474,26 @@ create_workspace() {
 	herdr pane rename "$app_pane_id" App
 	herdr pane run "$app_pane_id" "$app"
 }
+
+if [[ $recreate_only == true ]]; then
+	validate_monitor_configuration || exit 1
+	[[ ! -L $state_dir && ! -L $state_dir/$ticket.lock ]] || {
+		printf 'Error: workspace state/lock must not be symlinks\n' >&2
+		exit 1
+	}
+	mkdir -p "$state_dir"
+	exec 9>"$state_dir/$ticket.lock"
+	flock -n 9 || {
+		printf 'Error: %s is already preparing/building or being deleted\n' "$ticket" >&2
+		exit 1
+	}
+	prepare_state
+	if ! bootstrap_sandbox 2>&1 | tee -a "$state_log"; then
+		printf '%s\n' 'SANDBOX_BOOTSTRAP_FAILED' | tee -a "$state_log"
+		exit 1
+	fi
+	exit 0
+fi
 
 if [[ $bootstrap_worker == true ]]; then
 	: >"$bootstrap_ready_file"

@@ -162,6 +162,16 @@ if [[ ${TEST_FAIL_ATTACH_FOR:-} == "$1" ]]; then
 	exit 1
 fi
 EOF_ATTACH
+cat >"$TEST_ROOT/dialog/monorepo-worktree-sandbox.sh" <<'EOF_RECREATE'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ ${SANDBOX_RECREATE_ONLY:-} == true && $# -eq 1 ]] || exit 2
+printf 'recreate %s\n' "$1" >>"${TEST_LOG:?}"
+if [[ ${TEST_FAIL_RECREATE_FOR:-} == "$1" ]]; then
+	printf 'Error: fixture recreate failure %s\n' "$1" >&2
+	exit 1
+fi
+EOF_RECREATE
 
 # The combined action restarts each target before invoking ordinary-user Attach.
 DIALOG_OUTPUT="$TEST_ROOT/dialog-output"
@@ -264,7 +274,7 @@ for mono_ticket in MULTI-10-MONO REVIEW-DEF-42; do
 
 	: >"$LOG"
 	write_plan explicit "$mono_ticket"
-	printf '10\n%s\n' "$mono_ticket" | run_dialog >"$TEST_ROOT/mono-dialog-output"
+	printf '11\n%s\n' "$mono_ticket" | run_dialog >"$TEST_ROOT/mono-dialog-output"
 	assert_equals "labctl destroy $mono_ticket --yes" "$(rg '^labctl ' "$LOG")"
 	[[ ! -e $DIALOG_PLAN ]] || fail 'delete left a monorepo control plan'
 done
@@ -409,7 +419,7 @@ assert_equals 1 "$(rg -c '^labctl start ' "$LOG")" 'all-scope start did not run 
 # Menu cancellation performs no lifecycle or snapshot mutation and removes the trusted plan.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '11\n' | run_dialog
+printf '12\n' | run_dialog
 [[ ! -e $DIALOG_PLAN ]] || fail 'cancelled dialog did not delete its plan'
 if rg -q '^labctl (start|stop) |^incus .*snapshot (create|restore) ' "$LOG"; then
 	fail 'menu cancel invoked a mutating command'
@@ -611,16 +621,17 @@ EOF_INPUTS
 rg -q 'Error: fixture lifecycle failure ABC-123' "$TEST_ROOT/state/herdr/action-errors/"*.log || fail 'lifecycle failure output was not retained'
 logs_before=$(find "$TEST_ROOT/state/herdr/action-errors" -name '*.json' | wc -l)
 write_plan explicit ABC-123
-printf '11\n' | run_dialog >"$TEST_ROOT/cancel-output" 2>&1
+printf '12\n' | run_dialog >"$TEST_ROOT/cancel-output" 2>&1
 logs_after=$(find "$TEST_ROOT/state/herdr/action-errors" -name '*.json' | wc -l)
 assert_equals "$logs_before" "$logs_after" 'normal cancellation generated an error notification'
 # Delete delegates exactly one confirmed target to labctl, not workspace cleanup.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '10\nABC-123\n' | run_dialog >"$DIALOG_OUTPUT" || fail 'Delete sandbox operation is unavailable or failed'
+printf '11\nABC-123\n' | run_dialog >"$DIALOG_OUTPUT" || fail 'Delete sandbox operation is unavailable or failed'
 [[ ! -e $DIALOG_PLAN ]] || fail 'delete dialog did not remove its plan'
-rg -q '10\).*Delete sandbox' "$DIALOG_OUTPUT" || fail 'menu did not expose Delete sandbox'
-assert_equals '  11) Cancel — make no changes' "$(rg '^  [0-9]+\)' "$DIALOG_OUTPUT" | tail -n 1)" 'Cancel was not the last menu option'
+rg -q '10\).*Recreate sandbox' "$DIALOG_OUTPUT" || fail 'menu did not expose Recreate sandbox'
+rg -q '11\).*Delete sandbox' "$DIALOG_OUTPUT" || fail 'menu did not expose Delete sandbox'
+assert_equals '  12) Cancel — make no changes' "$(rg '^  [0-9]+\)' "$DIALOG_OUTPUT" | tail -n 1)" 'Cancel was not the last menu option'
 rg -q 'container-local data and snapshots' "$DIALOG_OUTPUT" || fail 'delete did not warn about data loss'
 rg -q 'host workspace.*retained' "$DIALOG_OUTPUT" || fail 'delete did not explain workspace preservation'
 assert_equals 1 "$(rg -c '^labctl destroy ABC-123 --yes$' "$LOG")" 'delete did not pass the explicit confirmation flag once'
@@ -632,14 +643,14 @@ rg -q 'Summary: all selected lifecycle actions completed successfully' "$DIALOG_
 for confirmation in '' ABC-124 abc-123 $'\e' 'ABC-123; touch /tmp/should-not-exist'; do
 	: >"$LOG"
 	write_plan explicit ABC-123
-	printf '10\n%s\n' "$confirmation" | run_dialog >"$DIALOG_OUTPUT"
+	printf '11\n%s\n' "$confirmation" | run_dialog >"$DIALOG_OUTPUT"
 	[[ ! -s $LOG ]] || fail 'nonmatching delete confirmation invoked a command'
 	[[ ! -e $DIALOG_PLAN ]] || fail 'cancelled delete left its plan'
 	rg -q 'Cancelled' "$DIALOG_OUTPUT" || fail 'delete cancellation was not reported'
 done
 : >"$LOG"
 write_plan explicit ABC-123
-printf '10\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '11\n' | run_dialog >"$DIALOG_OUTPUT"
 [[ ! -s $LOG ]] || fail 'EOF delete confirmation invoked a command'
 [[ ! -e $DIALOG_PLAN ]] || fail 'EOF delete confirmation left its plan'
 
@@ -651,7 +662,7 @@ for scope in explicit all; do
 	else
 		write_plan all ABC-123
 	fi
-	printf '10\n' | run_dialog >"$DIALOG_OUTPUT"
+	printf '11\n' | run_dialog >"$DIALOG_OUTPUT"
 	[[ ! -s $LOG ]] || fail 'bulk delete invoked a command'
 	rg -q 'exactly one.*explicitly' "$DIALOG_OUTPUT" || fail 'bulk delete restriction was not explained'
 	if rg -q 'Type .* to confirm deletion' "$DIALOG_OUTPUT"; then
@@ -662,20 +673,99 @@ done
 # Eligibility must still hold when deletion reaches the backend.
 : >"$LOG"
 write_plan explicit ABC-999
-printf '10\nABC-999\n' | run_dialog >"$DIALOG_OUTPUT"
+printf '11\nABC-999\n' | run_dialog >"$DIALOG_OUTPUT"
 [[ ! -s $LOG ]] || fail 'delete invoked a command for a destroyed target'
 rg -q 'no longer eligible' "$DIALOG_OUTPUT" || fail 'stale delete target was not reported'
 
 # Failed deletion is surfaced in the dialog and shared action-error capture.
 : >"$LOG"
 write_plan explicit ABC-123
-printf '10\nABC-123\n' | TEST_FAIL_DESTROY=true run_dialog >"$DIALOG_OUTPUT" 2>&1
+printf '11\nABC-123\n' | TEST_FAIL_DESTROY=true run_dialog >"$DIALOG_OUTPUT" 2>&1
 assert_equals 1 "$(rg -c '^labctl destroy ABC-123 --yes$' "$LOG")" 'failed delete was not attempted exactly once'
 assert_equals 1 "$(rg -c '^labctl ' "$LOG")" 'failed delete continued with another action'
 rg -q 'destroy ABC-123: FAILED' "$DIALOG_OUTPUT" || fail 'delete failure was not reported'
 rg -q 'Summary: 1 lifecycle action.*failed' "$DIALOG_OUTPUT" || fail 'delete failure summary was absent'
 rg -q 'Sandbox Control: destroy ABC-123' "$TEST_ROOT/state/herdr/action-errors/"*.json || fail 'delete failure was not captured'
 rg -q 'fixture destroy failure' "$TEST_ROOT/state/herdr/action-errors/"*.log || fail 'delete failure output was not retained'
+
+# A single destroyed sandbox whose retained host workspace still exists is eligible
+# for explicit Sandbox Control so the user can recreate just the sandbox container.
+# Match real labctl state where mount_roots.workspace is lowercase while the host
+# directory on disk uses uppercase ticket casing.
+RETAINED_WS_DISK="$TEST_ROOT/retained-ws/REVIEW-NVO-21846"
+RETAINED_WS_RECORDED="$TEST_ROOT/retained-ws/review-nvo-21846"
+ACTIVE_WS="$TEST_ROOT/retained-ws/ABC-123"
+mkdir -p "$RETAINED_WS_DISK" "$ACTIVE_WS"
+jq --arg ws "$RETAINED_WS_RECORDED" --arg active_ws "$TEST_ROOT/retained-ws/abc-123" \
+	'.sandboxes["review-nvo-21846"] = {"status": "destroyed", "mount_roots": {"workspace": $ws}} | .sandboxes["abc-123"].mount_roots = {"workspace": $active_ws}' \
+	"$TEST_ROOT/state/labctl/sandboxes.json" >"$TEST_ROOT/state/labctl/sandboxes.json.tmp"
+mv "$TEST_ROOT/state/labctl/sandboxes.json.tmp" "$TEST_ROOT/state/labctl/sandboxes.json"
+
+: >"$LOG"
+run_controller REVIEW-NVO-21846
+PLAN_PATH=$(<"$PLAN_PATH_FILE")
+assert_file_equals $'scope=explicit\nREVIEW-NVO-21846' "$PLAN_PATH"
+
+# Multi-target explicit lists and "all" still reject/omit destroyed targets.
+: >"$LOG"
+if run_controller ABC-123,REVIEW-NVO-21846; then
+	fail 'multi-target controller unexpectedly accepted a destroyed target'
+fi
+[[ ! -s $LOG ]] || fail 'multi-target destroyed rejection invoked a command'
+: >"$LOG"
+run_controller all
+PLAN_PATH=$(<"$PLAN_PATH_FILE")
+if rg -q '^REVIEW-NVO-21846$' "$PLAN_PATH"; then
+	fail 'all scope unexpectedly included a destroyed target'
+fi
+
+# Recreating a destroyed target runs full bootstrap and attaches Build panes without destroy.
+: >"$LOG"
+write_plan explicit REVIEW-NVO-21846
+printf '10\n\n' | run_dialog >"$DIALOG_OUTPUT" 2>&1 || fail 'Recreate destroyed sandbox failed'
+assert_equals $'recreate REVIEW-NVO-21846\nattach REVIEW-NVO-21846' "$(rg '^(labctl|recreate|attach) ' "$LOG")"
+rg -q 'recreate REVIEW-NVO-21846: succeeded' "$DIALOG_OUTPUT" || fail 'recreate success was not reported'
+rg -q 'attach REVIEW-NVO-21846: succeeded' "$DIALOG_OUTPUT" || fail 'recreate attach success was not reported'
+rg -q 'Summary: all selected lifecycle actions completed successfully' "$DIALOG_OUTPUT" || fail 'recreate summary was absent'
+
+# Recreating an active target requires ticket confirmation, destroys first, then recreates and attaches.
+: >"$LOG"
+write_plan explicit ABC-123
+printf '10\nABC-123\n' | run_dialog >"$DIALOG_OUTPUT" 2>&1 || fail 'Recreate active sandbox failed'
+assert_equals $'labctl destroy ABC-123 --yes\nrecreate ABC-123\nattach ABC-123' "$(rg '^(labctl|recreate|attach) ' "$LOG")"
+
+# Wrong confirmation cancels active recreate without running any command.
+: >"$LOG"
+write_plan explicit ABC-123
+printf '10\nwrong\n' | run_dialog >"$DIALOG_OUTPUT" 2>&1
+[[ ! -s $LOG ]] || fail 'cancelled recreate invoked a command'
+rg -q 'Cancelled' "$DIALOG_OUTPUT" || fail 'recreate cancellation was not reported'
+
+# Bulk recreation is prohibited.
+for scope in explicit all; do
+	: >"$LOG"
+	if [[ $scope == explicit ]]; then
+		write_plan explicit ABC-123 ABC-124
+	else
+		write_plan all ABC-123
+	fi
+	printf '10\n' | run_dialog >"$DIALOG_OUTPUT" 2>&1
+	[[ ! -s $LOG ]] || fail 'bulk recreate invoked a command'
+	rg -q 'exactly one.*explicitly' "$DIALOG_OUTPUT" || fail 'bulk recreate restriction was not explained'
+done
+
+# Failed destroy aborts recreate; failed recreate aborts attach.
+: >"$LOG"
+write_plan explicit ABC-123
+printf '10\nABC-123\n' | TEST_FAIL_DESTROY=true run_dialog >"$DIALOG_OUTPUT" 2>&1
+assert_equals 'labctl destroy ABC-123 --yes' "$(rg '^(labctl|recreate|attach) ' "$LOG")"
+rg -q 'recreate ABC-123: FAILED' "$DIALOG_OUTPUT" || fail 'failed destroy did not report recreate failure'
+
+: >"$LOG"
+write_plan explicit REVIEW-NVO-21846
+printf '10\n\n' | TEST_FAIL_RECREATE_FOR=REVIEW-NVO-21846 run_dialog >"$DIALOG_OUTPUT" 2>&1
+assert_equals 'recreate REVIEW-NVO-21846' "$(rg '^(labctl|recreate|attach) ' "$LOG")"
+rg -q 'recreate REVIEW-NVO-21846: FAILED' "$DIALOG_OUTPUT" || fail 'failed recreate was not reported'
 
 # The unified Herdr-plus action invokes the controller with only the target form value.
 assert_file_equals $'name = "Agent Sandbox: Control"\ntype = "form"\ncommand = "bash ~/.config/herdr-spreader/action-bootstrap.sh --scope sandbox-menu -- python3 ~/.config/herdr-spreader/herdr-action-errors.py run --name \'Agent Sandbox: Control\' -- bash ~/.config/herdr-spreader/agent-sandbox-control.sh"\n\n[form]\nprompt = "Sandbox target (ticket, comma-separated tickets, or all; choose lifecycle, snapshot, or single-target deletion next)"\nplaceholder = "ABC-123,ABC-124 or all"' "$QUICK_ACTION"

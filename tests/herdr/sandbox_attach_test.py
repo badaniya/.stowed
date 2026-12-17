@@ -615,6 +615,31 @@ class SandboxAttachTests(unittest.TestCase):
         guest = shlex.split(host[4])
         self.assertEqual(guest[guest.index('--history')+1], MONITOR)
 
+    def test_missing_lazydocker_pane_is_recreated_and_attached_when_other_build_panes_valid(self):
+        self.fixture['panes'] = [p for p in self.fixture['panes'] if p.get('label') != 'LazyDocker']
+        for pane_id in ('wRepair:p2', 'wRepair:p4', 'wRepair:p5', 'wRepair:p6'):
+            self.fixture['processes'][pane_id]['foreground_processes'] = [
+                {'pid': 999, 'name': 'incus', 'argv': ['incus', '--project', 'agent-sandbox', 'exec', 'abc-20130', '--', 'bash']}
+            ]
+        result = self.run_attach('ABC-20130')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertIn(['pane', 'move', 'wRepair:p4', '--new-tab', '--no-focus'], calls)
+        self.assertIn(['pane', 'move', 'wRepair:p5', '--tab', 'wRepair:tStage', '--split', 'down', '--no-focus'], calls)
+        self.assertIn(['pane', 'move', 'wRepair:p6', '--tab', 'wRepair:tStage', '--split', 'down', '--no-focus'], calls)
+        self.assertIn(['pane', 'split', 'wRepair:p2', '--direction', 'down', '--ratio', '0.42',
+                       '--cwd', str(self.project), '--no-focus'], calls)
+        self.assertIn(['pane', 'rename', 'wRepair:pRecreated', 'LazyDocker'], calls)
+        self.assertIn(['pane', 'move', 'wRepair:p4', '--tab', 'wRepair:tBuild', '--target-pane', 'wRepair:pRecreated',
+                       '--split', 'right', '--ratio', '0.65', '--no-focus'], calls)
+        self.assertIn(['pane', 'move', 'wRepair:p5', '--tab', 'wRepair:tBuild', '--target-pane', 'wRepair:p4',
+                       '--split', 'down', '--ratio', '0.33', '--no-focus'], calls)
+        self.assertIn(['pane', 'move', 'wRepair:p6', '--tab', 'wRepair:tBuild', '--target-pane', 'wRepair:p5',
+                       '--split', 'down', '--ratio', '0.5', '--no-focus'], calls)
+        runs = [args for args in self.writes() if args[:2] == ['pane', 'run']]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0][2], 'wRepair:pRecreated')
+
 
 if __name__ == '__main__':
     unittest.main()

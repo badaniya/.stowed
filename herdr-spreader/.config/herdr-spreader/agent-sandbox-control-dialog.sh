@@ -291,6 +291,99 @@ delete_sandbox() {
 	fi
 }
 
+resolve_existing_workspace_dir() {
+	local recorded=$1 parent base entry candidate='' matches=0
+	[[ -n $recorded ]] || return 1
+	if [[ -d $recorded ]]; then
+		printf '%s\n' "$recorded"
+		return 0
+	fi
+	parent=${recorded%/*}
+	base=${recorded##*/}
+	[[ -n $parent && -d $parent && -n $base ]] || return 1
+	while IFS= read -r -d '' entry; do
+		[[ ${entry,,} == "${base,,}" ]] || continue
+		matches=$((matches + 1))
+		candidate="$parent/$entry"
+	done < <(find "$parent" -mindepth 1 -maxdepth 1 -type d -printf '%f\0')
+	[[ $matches -eq 1 ]] || return 1
+	printf '%s\n' "$candidate"
+}
+
+recreate_target_info() {
+	local ticket=$1 normalized_ticket
+	normalized_ticket=${ticket,,}
+	[[ -f $state_file ]] && jq -er --arg ticket "$normalized_ticket" \
+		'select(.schema_version == 1 and (.sandboxes | type == "object") and (.sandboxes[$ticket] | type == "object")) | .sandboxes[$ticket] | select((.status | type == "string") and (.mount_roots.workspace | type == "string" and length > 0)) | [.status, .mount_roots.workspace] | @tsv' \
+		"$state_file"
+}
+
+recreate_sandbox() {
+	if [[ $scope != explicit ]] || ((${#tickets[@]} != 1)); then
+		printf 'Recreation requires exactly one sandbox target selected explicitly; "all" is not supported. No sandbox was changed.\n'
+		return
+	fi
+	local ticket=${tickets[0]} info status recorded_workspace workspace_dir
+	if ! info=$(recreate_target_info "$ticket"); then
+		printf 'recreate %s: FAILED (sandbox has no registered host workspace)\n' "$ticket"
+		failures=$((failures + 1))
+		return
+	fi
+	IFS=$'\t' read -r status recorded_workspace <<<"$info"
+	if ! workspace_dir=$(resolve_existing_workspace_dir "$recorded_workspace"); then
+		printf 'recreate %s: FAILED (host workspace does not exist: %s)\n' "$ticket" "$recorded_workspace"
+		failures=$((failures + 1))
+		return
+	fi
+	if [[ $status == destroyed ]]; then
+		printf 'Recreate %s with full bootstrap using the retained host workspace (%s)?\n' "$ticket" "$workspace_dir"
+		if ! confirm_enter "Sandbox operation: recreate $ticket"; then
+			return
+		fi
+	else
+		printf 'WARNING: Recreating %s destroys the existing container and its container-local data and snapshots, then rebuilds it with full bootstrap. The host workspace and worktrees are retained.\n' "$ticket"
+		if ! read_response "Type $ticket to confirm recreation (anything else cancels): "; then
+			printf 'Cancelled. Confirmation input was unavailable. No sandbox was changed.\n'
+			return
+		fi
+		if [[ $response != "$ticket" ]]; then
+			printf 'Cancelled. The ticket did not match. No sandbox was changed.\n'
+			return
+		fi
+	fi
+	if ! info=$(recreate_target_info "$ticket"); then
+		printf 'recreate %s: FAILED (sandbox is no longer eligible)\n' "$ticket"
+		failures=$((failures + 1))
+		return
+	fi
+	IFS=$'\t' read -r status recorded_workspace <<<"$info"
+	if ! workspace_dir=$(resolve_existing_workspace_dir "$recorded_workspace"); then
+		printf 'recreate %s: FAILED (host workspace does not exist: %s)\n' "$ticket" "$recorded_workspace"
+		failures=$((failures + 1))
+		return
+	fi
+	if [[ $status != destroyed ]]; then
+		if ! run_action destroy "$ticket"; then
+			printf 'recreate %s: FAILED (destroying existing sandbox failed)\n' "$ticket"
+			return
+		fi
+	fi
+	if ! run_reported "recreate $ticket" env SANDBOX_RECREATE_ONLY=true bash "$(dirname "${BASH_SOURCE[0]}")/monorepo-worktree-sandbox.sh" "$ticket"; then
+		printf 'recreate %s: FAILED\n' "$ticket"
+		failures=$((failures + 1))
+		return
+	fi
+	printf 'recreate %s: succeeded\n' "$ticket"
+	if run_reported "attach $ticket" bash "$(dirname "${BASH_SOURCE[0]}")/agent-sandbox-attach.sh" "$ticket"; then
+		printf 'attach %s: succeeded\n' "$ticket"
+	else
+		printf 'attach %s: FAILED\n' "$ticket"
+		failures=$((failures + 1))
+		return
+	fi
+	printf 'Summary: all selected lifecycle actions completed successfully.\n'
+}
+
 printf 'Sandbox targets:\n'
 printf '  %s\n' "${tickets[@]}"
 printf '%s\n' 'Choose an operation:'
@@ -303,8 +396,9 @@ printf '%s\n' '  6) Pause — freeze processes; retain memory'
 printf '%s\n' '  7) Resume — unfreeze processes without restarting the stack'
 printf '%s\n' '  8) Create snapshot — save one sandbox with a typed name'
 printf '%s\n' '  9) Restore snapshot — restore one saved snapshot and restart it'
-printf '%s\n' '  10) Delete sandbox — permanently delete one sandbox; keep host workspace'
-printf '%s\n' '  11) Cancel — make no changes'
+printf '%s\n' '  10) Recreate sandbox — recreate one sandbox with full bootstrap; keep host workspace'
+printf '%s\n' '  11) Delete sandbox — permanently delete one sandbox; keep host workspace'
+printf '%s\n' '  12) Cancel — make no changes'
 
 if ! read_response 'Selection: '; then
 	printf 'Cancelled. Menu input was unavailable. No sandbox lifecycle commands were run.\n'
@@ -321,8 +415,9 @@ case $response in
 7) operation=resume ;;
 8) operation='snapshot-create' ;;
 9) operation='snapshot-restore' ;;
-10) operation=destroy ;;
-11 | $'\e')
+10) operation=recreate ;;
+11) operation=destroy ;;
+12 | $'\e')
 	printf 'Cancelled. No sandbox lifecycle commands were run.\n'
 	open_result_shell
 	;;
@@ -368,6 +463,9 @@ snapshot-restore)
 destroy)
 	delete_sandbox
 	;;
+recreate)
+	recreate_sandbox
+	;;
 esac
 
 if [[ $operation == status || $operation == start || $operation == stop || $operation == restart || $operation == restart-attach || $operation == pause || $operation == resume ]]; then
@@ -376,7 +474,7 @@ if [[ $operation == status || $operation == start || $operation == stop || $oper
 	else
 		printf 'Summary: %s lifecycle action(s) failed; remaining lifecycle targets were still attempted.\n' "$failures"
 	fi
-elif [[ $operation == destroy ]] && ((failures > 0)); then
+elif [[ ($operation == destroy || $operation == recreate) ]] && ((failures > 0)); then
 	printf 'Summary: %s lifecycle action(s) failed.\n' "$failures"
 fi
 

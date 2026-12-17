@@ -361,7 +361,8 @@ fi
 install -d -m 0755 -o "$username" -g "$gid" "/home/$username"
 usermod --append --groups sudo,docker "$username"
 sudoers_file="/etc/sudoers.d/labctl-$username"
-sudoers_temporary=$(mktemp)
+sudoers_temporary=$(mktemp /var/tmp/labctl-sudoers.XXXXXX)
+trap '\''rm -f -- "$sudoers_temporary"'\'' EXIT
 printf "%s ALL=(ALL) NOPASSWD: ALL\\n" "$username" >"$sudoers_temporary"
 chmod 0440 "$sudoers_temporary"
 visudo -cf "$sudoers_temporary" >/dev/null
