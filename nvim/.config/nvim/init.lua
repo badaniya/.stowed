@@ -1,3 +1,14 @@
+-- GUI/plugin launchers may not run an interactive shell (and therefore mise activate).
+-- Keep inherited tool priorities, but make mise-managed tools available as a fallback.
+do
+  local data_home = vim.env.XDG_DATA_HOME or (vim.env.HOME .. '/.local/share')
+  local shims = (vim.env.MISE_DATA_DIR or (data_home .. '/mise')) .. '/shims'
+  local path = vim.env.PATH or ''
+  if vim.fn.isdirectory(shims) == 1 and not vim.tbl_contains(vim.split(path, ':', { plain = true }), shims) then
+    vim.env.PATH = path == '' and shims or (path .. ':' .. shims)
+  end
+end
+
 -- Set <space> as the leader key
 -- See `:help mapleader`
 --  NOTE: Must happen before plugins are loaded (otherwise wrong leader will be used)
