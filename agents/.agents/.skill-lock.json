@@ -11,12 +11,14 @@
     "fx",
     "gemini-cli",
     "github-copilot",
+    "goose",
     "kilo",
     "kimi-code-cli",
     "opencode",
     "pi",
     "warp",
     "zed",
+    "zencoder",
     "claude-code"
   ],
   "skills": {
@@ -128,6 +130,16 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
       "updatedAt": "2026-12-14T16:33:16.527Z"
+    },
+    "explain-diff-html": {
+      "commit": "015805fa7e2eee1e3bb161f3616469d7d02a1d06",
+      "installedAt": "2026-12-18T18:00:50.311Z",
+      "skillFolderHash": "5dbc4e8f71de968ecb794e659a14ebca20f17e20",
+      "skillPath": "skills/explain-diff-html/SKILL.md",
+      "source": "malav2110/explain-diff-html",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/malav2110/explain-diff-html.git",
+      "updatedAt": "2026-12-18T18:00:50.311Z"
     },
     "find-skills": {
       "commit": "97dc068369c333513f644050f39315cb745d73d4",
