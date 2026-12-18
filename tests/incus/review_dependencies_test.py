@@ -13,6 +13,7 @@ class ReviewDependenciesTests(unittest.TestCase):
     def setUp(self):
         self.assertTrue(SOURCE.exists(), 'guest dependency helper must exist')
         spec = importlib.util.spec_from_file_location('dependencies', SOURCE)
+        assert spec is not None and spec.loader is not None
         self.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.module)
         import os
@@ -149,6 +150,28 @@ class ReviewDependenciesTests(unittest.TestCase):
                 self.assertIn('@stoplight/spectral-cli@6.13.1', command)
                 self.assertIn('--ignore-scripts', command)
                 self.assertEqual(command[0], str(managed / name / 'bin/npm'))
+
+    def test_install_uses_distinct_empty_npm_config_files(self):
+        # npm rejects loading the same config path as both user and global.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / 'node-v24.18.1-linux-x64/bin'
+            bin_dir.mkdir(parents=True)
+            (bin_dir / 'node').write_text('#!/bin/sh\necho v24.18.1\n')
+            (bin_dir / 'npm').write_text(
+                '#!/bin/sh\n'
+                '[ "$NPM_CONFIG_USERCONFIG" != "$NPM_CONFIG_GLOBALCONFIG" ] || exit 1\n'
+                'for config in "$NPM_CONFIG_USERCONFIG" "$NPM_CONFIG_GLOBALCONFIG"; do\n'
+                '  [ ! -s "$config" ] || exit 2\n'
+                'done\n'
+                'echo 11.16.0\n')
+            for executable in bin_dir.iterdir():
+                executable.chmod(0o755)
+            with patch.object(self.module, 'ROOT', root), \
+                    patch.object(self.module.platform, 'machine', return_value='x86_64'), \
+                    patch.object(self.module, 'check', side_effect=[['missing'], []]), \
+                    patch.object(self.module, 'probe', side_effect=['v24.18.1', '11.16.0', '6.13.1']):
+                self.module.install_locked()
 
     def test_host_install_is_refused(self):
         with patch.object(self.module.os, 'geteuid', return_value=1000):
