@@ -51,6 +51,17 @@ labctl_incus_ensure_db_bootstrap() {
 	python3 "$installer" --project "$LABCTL_INCUS_PROJECT" --instance "$instance" --helper db-bootstrap
 }
 
+# Guest tools must be proved inside the container, including older images.
+labctl_incus_ensure_review_dependencies() {
+	local instance=$1 installer
+	installer="$(dirname "${BASH_SOURCE[0]}")/install-guest-helper.py"
+	if [[ ${LABCTL_DRY_RUN:-false} == true ]]; then
+		printf '+ ensure managed review dependency helper: %s\n' "$instance"
+		return 0
+	fi
+	python3 "$installer" --project "$LABCTL_INCUS_PROJECT" --instance "$instance" --helper review-dependencies
+}
+
 labctl_stack_up() {
 	local command=${LABCTL_MONO_STACK_UP_COMMAND:-} stage stage_command
 	# Monorepo stage commands are required only for monorepo workspaces.
@@ -66,6 +77,9 @@ labctl_stack_up() {
 	fi
 	if labctl_stack_is_mono "$1"; then
 		labctl_incus_ensure_db_bootstrap "$1" || return $?
+		labctl_incus_ensure_review_dependencies "$1" || return $?
+		command="/usr/bin/python3 /usr/local/bin/labctl-review-dependencies ensure && ( $command
+)"
 	fi
 	labctl_stack_run "$1" "$LABCTL_STACK_UP_COMMAND" "$command"
 }
@@ -122,6 +136,10 @@ labctl_stack_stage() {
 		}
 		if [[ $stage == db ]]; then
 			labctl_incus_ensure_db_bootstrap "$ticket" || return $?
+		elif [[ $stage == shared ]]; then
+			labctl_incus_ensure_review_dependencies "$ticket" || return $?
+			command="/usr/bin/python3 /usr/local/bin/labctl-review-dependencies ensure && ( $command
+)"
 		fi
 		[[ $mono_dir == . ]] || command="cd $mono_dir && $command"
 		printf 'stage: %s ticket=%s (monorepo)\n' "$stage" "$ticket"

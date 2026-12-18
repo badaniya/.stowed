@@ -183,6 +183,7 @@ labctl_workspace_ticket_root(){ printf /fixture; }
 labctl_workspace_mono_dir(){ printf .; }
 status=$2
 labctl_incus_ensure_db_bootstrap(){ echo install; return "$status"; }
+labctl_incus_ensure_review_dependencies(){ :; }
 labctl_stack_run(){ echo execute; }
 ''' + action + '\n'
                     result = subprocess.run(['bash', '-c', script, '_', str(ROOT), str(install_status)],

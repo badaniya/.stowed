@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def ensure_helper(project, instance, name='pane-shell'):
-    if name not in ('pane-shell', 'kafka-infra', 'db-bootstrap'):
+    if name not in ('pane-shell', 'kafka-infra', 'db-bootstrap', 'review-dependencies'):
         raise ValueError('Invalid helper name')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', project) or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', instance):
         raise ValueError('Invalid guest identity')
@@ -45,7 +45,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', required=True)
     parser.add_argument('--instance', required=True)
-    parser.add_argument('--helper', required=True, choices=('pane-shell', 'kafka-infra', 'db-bootstrap'))
+    parser.add_argument('--helper', required=True, choices=('pane-shell', 'kafka-infra', 'db-bootstrap', 'review-dependencies'))
     args = parser.parse_args()
     try:
         ensure_helper(args.project, args.instance, args.helper)

@@ -25,11 +25,13 @@ labctl_incus_is_running() { return 0; }
 labctl_incus_workspace_is_mounted() { return 0; }
 # Guest installation is tested separately; this fixture runs without Incus.
 labctl_incus_ensure_db_bootstrap() { return 0; }
+labctl_incus_ensure_review_dependencies() { return 0; }
 labctl_incus_stack_command() {
   printf 'guest-call\n' >> "$temp_dir/calls"
   # The real DB guard has its own Docker/schema regression suite. This generic
   # lifecycle fixture substitutes only its executable at the Incus boundary.
   local command=${3//"/usr/bin/python3 /usr/local/bin/labctl-db-bootstrap"/"$temp_dir/bin/db-guard"}
+  command=${command//"/usr/bin/python3 /usr/local/bin/labctl-review-dependencies ensure"/"true"}
   (cd "$2" && bash -euo pipefail -c "$command")
 }
 export TRACE="$temp_dir/trace"

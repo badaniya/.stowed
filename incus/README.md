@@ -41,6 +41,33 @@ The local prerequisites are:
   `incus-admin`) rather than using broad elevation, then confirm `incus info`
   succeeds as that account.
 
+## Guest review tool versions
+
+Monorepo bootstrap runs a mandatory guest dependency gate **before the shared
+hook and parallel build stages**. The gate also runs for monorepo `stack up`,
+even with custom shared or full-stack hooks. Host preflight remains separate:
+having a tool on the host does not satisfy the container check.
+
+Required stable minimums are Node.js **24.18.1**, npm **11.0.0**, and Spectral
+**6.13.1** (`@stoplight/spectral-cli`, matching NVO CI). Newer stable versions
+are accepted without downgrade. Missing, failing, unparseable, prerelease, or
+older version results trigger guest repair, followed by a fresh version check
+using the workspace user's effective PATH. Failed repairs stop bootstrap.
+
+The receipt-managed `/usr/local/bin/labctl-review-dependencies` helper supports
+`check` (read-only, no sudo or locks) and `ensure` (repair if required). Repairs
+use noninteractive guest sudo, verify official Node archive SHA256 checksums,
+and install into `/opt/labctl/review-dependencies`, with managed links under
+`/usr/local/bin`. Repairs are serialized. Independent executables are preserved;
+if an older user executable shadows the managed tool, fix that user's PATH or
+explicitly remove the stale executable and rerun preparation. Network access to
+`nodejs.org` and `registry.npmjs.org` is required only when installing.
+
+Existing containers receive the helper and repair on their next shared-stage or
+monorepo stack-up run; no image rebuild or sandbox recreation is required.
+Existing `file` and GOPATH/bin setup is unchanged. This gate makes tools available;
+it does not automatically run project OpenAPI lint checks or change their rules.
+
 ## Synced private golden images
 
 For a configured `LABCTL_INSTANCE_IMAGE=local:golden:<version>`, sandbox creation
