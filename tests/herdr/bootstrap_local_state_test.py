@@ -33,9 +33,12 @@ class LocalStateTests(unittest.TestCase):
         self.assertFalse(self.module.check_state('git-filter', self.root, self.home))
         self.module.ensure_state('git-filter', self.root, self.home)
         self.assertTrue(self.module.check_state('git-filter', self.root, self.home))
+        self.assertEqual(subprocess.check_output(['git', '-C', str(self.root), 'config', '--get', 'filter.pi-settings.smudge']).strip(), b'cat')
         before = (self.root / '.git/config').read_bytes()
         self.module.ensure_state('git-filter', self.root, self.home)
         self.assertEqual((self.root / '.git/config').read_bytes(), before)
+        subprocess.run(['git', '-C', str(self.root), 'config', '--unset', 'filter.pi-settings.smudge'], check=True)
+        self.assertFalse(self.module.check_state('git-filter', self.root, self.home))
 
     def test_inherited_git_directory_cannot_redirect_configuration(self):
         other = self.home / 'other-repo'
@@ -51,6 +54,12 @@ class LocalStateTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.module.ensure_state('git-filter', self.root, self.home)
         self.assertEqual(subprocess.check_output(['git', '-C', str(self.root), 'config', '--get', 'filter.pi-settings.clean']).strip(), b'custom-filter')
+
+    def test_custom_smudge_filter_requires_consent(self):
+        subprocess.run(['git', '-C', str(self.root), 'config', 'filter.pi-settings.smudge', 'custom-smudge'], check=True)
+        with self.assertRaises(RuntimeError):
+            self.module.ensure_state('git-filter', self.root, self.home)
+        self.assertEqual(subprocess.check_output(['git', '-C', str(self.root), 'config', '--get', 'filter.pi-settings.smudge']).strip(), b'custom-smudge')
 
     def test_missing_claude_created_privately(self):
         self.assertFalse(self.module.check_state('claude-settings', self.root, self.home))

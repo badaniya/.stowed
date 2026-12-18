@@ -70,10 +70,25 @@ class PiSettingsFilterTests(unittest.TestCase):
 
     def test_bootstrap_requires_filter_and_is_idempotent(self):
         self.configure()
+        self.assertEqual(self.git('config', '--get', 'filter.pi-settings.clean', check=False).stdout.strip(),
+                         "jq 'del(.lastChangelogVersion, .extensionChangelogVersions)'")
+        self.assertEqual(self.git('config', '--get', 'filter.pi-settings.smudge', check=False).stdout.strip(), 'cat')
         self.assertEqual(self.git('config', '--get', 'filter.pi-settings.required', check=False).stdout.strip(), 'true')
         self.configure()
         result = self.bootstrap('--check')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_checkout_and_stash_succeed_through_filter(self):
+        self.configure()
+        self.settings.write_text(json.dumps({'theme': 'dark', 'lastChangelogVersion': '1.0.0'}))
+        self.git('add', '.gitattributes', 'pi/.pi/agent/settings.json')
+        self.git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture')
+        self.settings.unlink()
+        self.git('checkout', '--', 'pi/.pi/agent/settings.json')
+        self.assertEqual(json.loads(self.settings.read_text()), {'theme': 'dark'})
+        self.settings.write_text(json.dumps({'theme': 'light'}))
+        self.git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'stash')
+        self.assertEqual(json.loads(self.settings.read_text()), {'theme': 'dark'})
 
     def test_check_detects_optional_filter_without_mutating_config(self):
         self.git('config', 'filter.pi-settings.clean', "jq 'del(.lastChangelogVersion, .extensionChangelogVersions)'")

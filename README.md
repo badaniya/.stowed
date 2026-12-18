@@ -111,7 +111,7 @@ $HOME/.stowed/scripts/bootstrap.sh           # set up or repair (safe to rerun)
 $HOME/.stowed/scripts/bootstrap.sh --check   # report what is missing
 ```
 
-It configures the required Git clean filter that excludes Pi's version stamps from commits, creates Claude's
+It configures the required Git clean and passthrough smudge filters that exclude Pi's version stamps from commits, creates Claude's
 `settings.json` from the tracked `settings.base.json` only when missing (preserving existing private preferences), installs the declared
 Claude marketplaces and plugins, installs the Pi runtime and packages, and
 installs the Herdr plugins listed in `herdr/.config/herdr/plugins.txt` (add a

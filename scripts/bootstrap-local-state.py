@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILTER = "jq 'del(.lastChangelogVersion, .extensionChangelogVersions)'"
+SMUDGE = 'cat'
 
 
 def git_env():
@@ -48,7 +49,9 @@ def live_settings(root, home):
 def check_state(component, root=ROOT, home=None):
     root, home = Path(root), Path(home or Path.home())
     if component == 'git-filter':
-        return config(root, 'filter.pi-settings.clean') == FILTER and config(root, 'filter.pi-settings.required') == 'true'
+        return (config(root, 'filter.pi-settings.clean') == FILTER
+                and config(root, 'filter.pi-settings.smudge') == SMUDGE
+                and config(root, 'filter.pi-settings.required') == 'true')
     if component == 'claude-settings':
         live = live_settings(root, home)
         if not live.exists():
@@ -66,10 +69,11 @@ def ensure_state(component, root=ROOT, home=None):
         return
     if component == 'git-filter':
         clean = config(root, 'filter.pi-settings.clean')
+        smudge = config(root, 'filter.pi-settings.smudge')
         required = config(root, 'filter.pi-settings.required')
-        if clean not in (None, FILTER) or required not in (None, 'true'):
+        if clean not in (None, FILTER) or smudge not in (None, SMUDGE) or required not in (None, 'true'):
             raise RuntimeError('Custom Git filter requires explicit consent; unchanged')
-        for key, value in [('filter.pi-settings.clean', FILTER), ('filter.pi-settings.required', 'true')]:
+        for key, value in [('filter.pi-settings.clean', FILTER), ('filter.pi-settings.smudge', SMUDGE), ('filter.pi-settings.required', 'true')]:
             result = subprocess.run(['git', '-C', str(root), 'config', '--local', key, value], env=git_env(), capture_output=True)
             if result.returncode:
                 raise RuntimeError('Could not configure required Git filter')
