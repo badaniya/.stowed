@@ -101,14 +101,14 @@
       "updatedAt": "2026-12-14T16:33:16.522Z"
     },
     "diagram-design": {
-      "commit": "649625125295c9befca4151a6c06838d2f735fd4",
+      "commit": "f2013f5efdaedc65706aaf4fecedce7687c1223e",
       "installedAt": "2026-10-16T19:39:32.183Z",
-      "skillFolderHash": "0f19676e7ddc6b78ac063fdd0033a8b014f838ac",
+      "skillFolderHash": "e310ac9ff4e3ebc4bbf9c3be9d974105df9e71ba",
       "skillPath": "skills/diagram-design/SKILL.md",
       "source": "cathrynlavery/diagram-design",
       "sourceType": "github",
       "sourceUrl": "https://github.com/cathrynlavery/diagram-design.git",
-      "updatedAt": "2026-12-14T16:33:24.214Z"
+      "updatedAt": "2026-12-18T17:46:21.491Z"
     },
     "dispatching-parallel-agents": {
       "installedAt": "2026-10-16T19:00:02.646Z",
@@ -130,13 +130,14 @@
       "updatedAt": "2026-12-14T16:33:16.527Z"
     },
     "find-skills": {
+      "commit": "97dc068369c333513f644050f39315cb745d73d4",
       "installedAt": "2026-03-09T15:16:01.629Z",
-      "skillFolderHash": "76a98a285cb0434f3d39e1a873823556330e398b",
+      "skillFolderHash": "58cfe75d8ea41708ad2d4b8e8985e1c6358b3c68",
       "skillPath": "skills/find-skills/SKILL.md",
       "source": "vercel-labs/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/vercel-labs/skills.git",
-      "updatedAt": "2026-10-16T19:26:53.509Z"
+      "updatedAt": "2026-12-18T17:46:22.638Z"
     },
     "finishing-a-development-branch": {
       "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
@@ -149,14 +150,14 @@
       "updatedAt": "2026-12-14T16:33:16.532Z"
     },
     "firecrawl": {
-      "commit": "1566b63fd27183cff8640923a61b271067f21a65",
+      "commit": "b48d9e732b1aa091081e725ec23643c1ff92c84a",
       "installedAt": "2026-06-18T19:03:34.985Z",
-      "skillFolderHash": "ac34de54447f1caca723f0a6376380b7d2db424c",
+      "skillFolderHash": "05831882cb400bb843bee71437a72f995be90157",
       "skillPath": "skills/firecrawl/SKILL.md",
       "source": "firecrawl/cli",
       "sourceType": "github",
       "sourceUrl": "https://github.com/firecrawl/cli.git",
-      "updatedAt": "2026-12-14T16:33:26.427Z"
+      "updatedAt": "2026-12-18T17:46:23.750Z"
     },
     "firecrawl-agent": {
       "installedAt": "2026-06-18T19:03:34.982Z",
@@ -429,14 +430,14 @@
       "updatedAt": "2026-11-02T15:28:41.200Z"
     },
     "gh": {
-      "commit": "850c8d1c6f400eb0a37e24e90ab64100b6cb12e7",
+      "commit": "c74e78b8edd6d50cc41e4db2be4865513e43ee9b",
       "installedAt": "2026-07-29T15:17:05Z",
-      "skillFolderHash": "bbcd5573c8c33b32499e72ccebe3f29964db9f89",
+      "skillFolderHash": "08529e3397aae44c4dcfe65b3afe67b751b6988a",
       "skillPath": "skills/gh/SKILL.md",
       "source": "cli/cli",
       "sourceType": "github",
       "sourceUrl": "https://github.com/cli/cli.git",
-      "updatedAt": "2026-12-14T16:33:27.950Z"
+      "updatedAt": "2026-12-18T17:46:24.745Z"
     },
     "grill-me": {
       "installedAt": "2026-05-10T17:35:02.050Z",
@@ -486,14 +487,14 @@
       "updatedAt": "2026-12-14T16:33:29.505Z"
     },
     "langfuse": {
-      "commit": "e0f01282bbb70308492bbd524fd3b69a9ec90cfd",
+      "commit": "e2b82c9d6b83520c1cba5476c98b3f9973f0d42d",
       "installedAt": "2026-10-16T19:36:38.124Z",
-      "skillFolderHash": "c8cab172102aba01a78388d9917c7a723d737773",
+      "skillFolderHash": "9fc33af366753bf50820f451b45b451bcaf2faee",
       "skillPath": "skills/langfuse/SKILL.md",
       "source": "langfuse/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/langfuse/skills.git",
-      "updatedAt": "2026-12-14T16:33:30.691Z"
+      "updatedAt": "2026-12-18T17:46:25.751Z"
     },
     "marp-slide": {
       "installedAt": "2026-04-14T01:10:55.735Z",
