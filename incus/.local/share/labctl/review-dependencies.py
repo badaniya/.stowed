@@ -98,34 +98,40 @@ def install_locked():
                 # Reject path traversal and links escaping the extraction root.
                 bundle.extractall(stage, filter='data')
             (stage / name).rename(node_dir)
-    # Use bundled npm and the managed runtime even when system Node is old.
-    env = dict(os.environ, PATH=str(node_dir / 'bin') + ':' + SYSTEM_PATH,
-               HOME='/root', NPM_CONFIG_USERCONFIG='/dev/null', NPM_CONFIG_GLOBALCONFIG='/dev/null')
-    for key in list(env):
-        if key.lower().startswith('npm_config_') and key not in ('NPM_CONFIG_USERCONFIG', 'NPM_CONFIG_GLOBALCONFIG'):
-            del env[key]
-    for tool in ('node', 'npm'):
-        result = subprocess.run([str(node_dir / 'bin' / tool), '--version'], env=env,
-                                capture_output=True, text=True, timeout=15, check=True)
-        if version_tuple(result.stdout) < version_tuple(FLOORS[tool]):
-            raise RuntimeError(f'managed {tool} does not meet minimum version')
-    for tool in ('node', 'npm'):
+    # npm refuses to load the same file as both user and global config.
+    with tempfile.TemporaryDirectory(dir=ROOT) as config_dir:
+        user_config = Path(config_dir) / 'user.npmrc'
+        global_config = Path(config_dir) / 'global.npmrc'
+        user_config.touch()
+        global_config.touch()
+        # Use bundled npm and the managed runtime even when system Node is old.
+        env = dict(os.environ, PATH=str(node_dir / 'bin') + ':' + SYSTEM_PATH,
+                   HOME='/root', NPM_CONFIG_USERCONFIG=str(user_config), NPM_CONFIG_GLOBALCONFIG=str(global_config))
+        for key in list(env):
+            if key.lower().startswith('npm_config_') and key not in ('NPM_CONFIG_USERCONFIG', 'NPM_CONFIG_GLOBALCONFIG'):
+                del env[key]
+        for tool in ('node', 'npm'):
+            result = subprocess.run([str(node_dir / 'bin' / tool), '--version'], env=env,
+                                    capture_output=True, text=True, timeout=15, check=True)
+            if version_tuple(result.stdout) < version_tuple(FLOORS[tool]):
+                raise RuntimeError(f'managed {tool} does not meet minimum version')
+        for tool in ('node', 'npm'):
+            try:
+                ready = version_tuple(probe(tool)) >= version_tuple(FLOORS[tool])
+            except (OSError, ValueError, subprocess.SubprocessError):
+                ready = False
+            if not ready:
+                link_tool(Path('/usr/local/bin') / tool, node_dir / 'bin' / tool)
         try:
-            ready = version_tuple(probe(tool)) >= version_tuple(FLOORS[tool])
+            spectral_ready = version_tuple(probe('spectral')) >= version_tuple(FLOORS['spectral'])
         except (OSError, ValueError, subprocess.SubprocessError):
-            ready = False
-        if not ready:
-            link_tool(Path('/usr/local/bin') / tool, node_dir / 'bin' / tool)
-    try:
-        spectral_ready = version_tuple(probe('spectral')) >= version_tuple(FLOORS['spectral'])
-    except (OSError, ValueError, subprocess.SubprocessError):
-        spectral_ready = False
-    if not spectral_ready:
-        prefix = ROOT / ('spectral-' + FLOORS['spectral'])
-        run([str(node_dir / 'bin/npm'), 'install', '--global', '--prefix', str(prefix),
-             '--registry=https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund',
-             '@stoplight/spectral-cli@' + FLOORS['spectral']], env=env)
-        link_tool(Path('/usr/local/bin/spectral'), prefix / 'bin/spectral')
+            spectral_ready = False
+        if not spectral_ready:
+            prefix = ROOT / ('spectral-' + FLOORS['spectral'])
+            run([str(node_dir / 'bin/npm'), 'install', '--global', '--prefix', str(prefix),
+                 '--registry=https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund',
+                 '@stoplight/spectral-cli@' + FLOORS['spectral']], env=env)
+            link_tool(Path('/usr/local/bin/spectral'), prefix / 'bin/spectral')
     errors = check()
     if errors:
         raise RuntimeError('; '.join(errors))
