@@ -23,14 +23,14 @@
   ],
   "skills": {
     "agent-browser": {
-      "commit": "d0f06133e8e30f699c6ac7d435e4dd04c899beea",
+      "commit": "4afc37cda839e2b6c6811c8967cfea98e8193492",
       "installedAt": "2026-04-20T16:20:53.704Z",
-      "skillFolderHash": "d75a393c9a371295c6d6be46c34938e76ef21184",
+      "skillFolderHash": "e1c4aba8ccbebe60881bd234b1bd11dce01e4cc2",
       "skillPath": "skills/agent-browser/SKILL.md",
       "source": "vercel-labs/agent-browser",
       "sourceType": "github",
       "sourceUrl": "https://github.com/vercel-labs/agent-browser.git",
-      "updatedAt": "2026-12-14T16:33:01.993Z"
+      "updatedAt": "2026-12-23T04:41:41.311Z"
     },
     "ai-image-generation": {
       "commit": "ca81c95c6d8ec8cf99ba5114a38b89090bcf75f9",
@@ -43,14 +43,14 @@
       "updatedAt": "2026-12-14T16:33:04.188Z"
     },
     "archify": {
-      "commit": "3383334ae2d443457af080e4f611e94c26cf12a6",
+      "commit": "bca5338f3ebe355b2c99fa9d6012dd661fe83450",
       "installedAt": "2026-09-14T20:19:57.558Z",
-      "skillFolderHash": "daf4c4b8f234956f3fe267b5063780040e1e1c00",
+      "skillFolderHash": "d30c4c1501229edfcdd598c1d9f96044c2c4e65e",
       "skillPath": "archify/SKILL.md",
       "source": "tt-a1i/archify",
       "sourceType": "github",
       "sourceUrl": "https://github.com/tt-a1i/archify.git",
-      "updatedAt": "2026-12-14T16:33:09.822Z"
+      "updatedAt": "2026-12-23T04:41:48.515Z"
     },
     "archify-review": {
       "commit": "3383334ae2d443457af080e4f611e94c26cf12a6",
@@ -103,14 +103,14 @@
       "updatedAt": "2026-12-14T16:33:16.522Z"
     },
     "diagram-design": {
-      "commit": "f2013f5efdaedc65706aaf4fecedce7687c1223e",
+      "commit": "aadb0331b392a43329d6bae45f5976e22a519a24",
       "installedAt": "2026-10-16T19:39:32.183Z",
-      "skillFolderHash": "e310ac9ff4e3ebc4bbf9c3be9d974105df9e71ba",
+      "skillFolderHash": "b32b57aa678c3a2b081fc47b78582cf8e7211333",
       "skillPath": "skills/diagram-design/SKILL.md",
       "source": "cathrynlavery/diagram-design",
       "sourceType": "github",
       "sourceUrl": "https://github.com/cathrynlavery/diagram-design.git",
-      "updatedAt": "2026-12-18T17:46:21.491Z"
+      "updatedAt": "2026-12-23T04:41:51.402Z"
     },
     "dispatching-parallel-agents": {
       "installedAt": "2026-10-16T19:00:02.646Z",
@@ -132,24 +132,24 @@
       "updatedAt": "2026-12-14T16:33:16.527Z"
     },
     "explain-diff-html": {
-      "commit": "015805fa7e2eee1e3bb161f3616469d7d02a1d06",
+      "commit": "af38137cda8363c2d0b80c8650b1b21bc75c0efd",
       "installedAt": "2026-12-18T18:00:50.311Z",
-      "skillFolderHash": "5dbc4e8f71de968ecb794e659a14ebca20f17e20",
+      "skillFolderHash": "d53eac480f036bc9c5b050452d8c07c9e311d2c3",
       "skillPath": "skills/explain-diff-html/SKILL.md",
       "source": "malav2110/explain-diff-html",
       "sourceType": "github",
       "sourceUrl": "https://github.com/malav2110/explain-diff-html.git",
-      "updatedAt": "2026-12-18T18:00:50.311Z"
+      "updatedAt": "2026-12-23T04:41:54.580Z"
     },
     "find-skills": {
-      "commit": "97dc068369c333513f644050f39315cb745d73d4",
+      "commit": "248fea646fa7fdc2ebee05b7c083550047bc884b",
       "installedAt": "2026-03-09T15:16:01.629Z",
-      "skillFolderHash": "58cfe75d8ea41708ad2d4b8e8985e1c6358b3c68",
+      "skillFolderHash": "6cb366873ddff7901347c9518a34e9c0a828eaa0",
       "skillPath": "skills/find-skills/SKILL.md",
       "source": "vercel-labs/skills",
       "sourceType": "github",
       "sourceUrl": "https://github.com/vercel-labs/skills.git",
-      "updatedAt": "2026-12-18T17:46:22.638Z"
+      "updatedAt": "2026-12-23T04:41:56.884Z"
     },
     "finishing-a-development-branch": {
       "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
@@ -557,14 +557,14 @@
       "updatedAt": "2026-12-14T16:33:13.176Z"
     },
     "open-code-review": {
-      "commit": "868682e1f1e2203a330e5f1b1ea10741ecfec850",
+      "commit": "b4f617a60f22ba6f158e41b7a3884681cac18ce0",
       "installedAt": "2026-12-04T02:51:44.882Z",
-      "skillFolderHash": "ed5a262e1b95f559c5287da34949a1cfa5aeef40",
+      "skillFolderHash": "70e7a984b21ada51a031529171018bfda4110107",
       "skillPath": "skills/open-code-review/SKILL.md",
       "source": "alibaba/open-code-review",
       "sourceType": "github",
       "sourceUrl": "https://github.com/alibaba/open-code-review.git",
-      "updatedAt": "2026-12-14T16:33:37.904Z"
+      "updatedAt": "2026-12-23T04:41:58.807Z"
     },
     "ponytail": {
       "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
@@ -594,6 +594,16 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/obra/superpowers.git",
       "updatedAt": "2026-12-14T16:33:17.428Z"
+    },
+    "sculta": {
+      "commit": "9a2e4cae299dc2794b34b282cd5c72e62dec73b4",
+      "installedAt": "2026-12-22T22:56:23.556Z",
+      "skillFolderHash": "77d3d611401435d80e8ae23697c9e49ad8424ada",
+      "skillPath": "skills/sculta/SKILL.md",
+      "source": "wrong-nebula/sculta",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/wrong-nebula/sculta.git",
+      "updatedAt": "2026-12-22T22:56:23.556Z"
     },
     "subagent-driven-development": {
       "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
